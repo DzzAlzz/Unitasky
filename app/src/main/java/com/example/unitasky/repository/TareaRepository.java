@@ -324,6 +324,10 @@ public class TareaRepository {
         return databaseHelper.validarUsuario(correo, password);
     }
 
+    public Usuario obtenerUsuarioPorCorreo(String correo) {
+        return databaseHelper.obtenerUsuarioPorCorreo(correo);
+    }
+
     public boolean existeCorreo(String correo) {
         return databaseHelper.existeCorreo(correo);
     }
@@ -599,6 +603,16 @@ public class TareaRepository {
      */
     public void validarUsuarioAsync(String correo, String password, ResultadoCallback<Usuario> callback) {
         ejecutarAsync(() -> validarUsuario(correo, password), null, callback);
+    }
+
+    /**
+     * Obtiene el perfil local asociado al correo ya autenticado por Firebase.
+     *
+     * @param correo correo del usuario.
+     * @param callback receptor del usuario local encontrado.
+     */
+    public void obtenerUsuarioPorCorreoAsync(String correo, ResultadoCallback<Usuario> callback) {
+        ejecutarAsync(() -> obtenerUsuarioPorCorreo(correo), null, callback);
     }
 
     /**

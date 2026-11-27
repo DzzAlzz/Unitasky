@@ -330,6 +330,40 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     /**
+     * Obtiene un usuario local mediante su correo sin volver a validar la contraseña.
+     * Se utiliza después de que Firebase Authentication confirma las credenciales.
+     *
+     * @param correo correo autenticado por Firebase.
+     * @return usuario local encontrado o null si no existe en este dispositivo.
+     */
+    public Usuario obtenerUsuarioPorCorreo(String correo) {
+        if (correo == null || correo.trim().isEmpty()) {
+            return null;
+        }
+
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.query(
+                TABLA_USUARIOS,
+                new String[]{COL_USUARIO_PK, COL_USUARIO_NOMBRE, COL_USUARIO_CORREO},
+                "LOWER(TRIM(" + COL_USUARIO_CORREO + ")) = LOWER(TRIM(?))",
+                new String[]{correo},
+                null,
+                null,
+                null,
+                "1"
+        );
+
+        try {
+            if (cursor.moveToFirst()) {
+                return crearUsuarioDesdeCursor(cursor);
+            }
+            return null;
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
      * Obtiene un usuario mediante su identificador.
      *
      * @param id identificador del usuario.

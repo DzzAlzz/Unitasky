@@ -4,6 +4,8 @@ import com.example.unitasky.model.Usuario;
 import com.example.unitasky.repository.TareaRepository;
 import com.example.unitasky.util.SessionManager;
 
+import com.google.firebase.auth.FirebaseAuth;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -108,6 +110,7 @@ public class InicioActivity extends Activity {
 
                     if (usuario == null) {
                         sessionManager.cerrarSesion();
+                        FirebaseAuth.getInstance().signOut();
                         volverAlLogin();
                         return;
                     }
@@ -255,6 +258,7 @@ public class InicioActivity extends Activity {
                 .setNegativeButton(R.string.cancelar, null)
                 .setPositiveButton(R.string.cerrar_sesion, (dialog, which) -> {
                     sessionManager.cerrarSesion();
+                    FirebaseAuth.getInstance().signOut();
                     volverAlLogin();
                 })
                 .show();
