@@ -43,6 +43,38 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - ExecutorService
 - Sensor de proximidad
 
+
+## Integración inicial con Firebase
+
+Desde el Avance 37, UniTasky queda preparado para comenzar a utilizar Firebase de forma progresiva. En esta etapa se incorporó únicamente la configuración base de Firebase y la dependencia de **Firebase Authentication**.
+
+Por ahora, el funcionamiento de la aplicación no cambia:
+
+- El registro de usuarios continúa utilizando SQLite.
+- El inicio de sesión continúa utilizando SQLite.
+- `SessionManager` sigue guardando solamente el estado de sesión y el identificador local del usuario.
+- `PasswordUtils` continúa utilizando el hash local mientras la autenticación siga funcionando con SQLite.
+- Las asignaturas, tareas y sesiones de enfoque continúan almacenándose localmente.
+- Cloud Firestore todavía no está implementado.
+
+La configuración utiliza Firebase Android BoM para mantener compatibles las dependencias de Firebase y deja disponible el SDK de Firebase Authentication para los próximos avances.
+
+### Archivo de configuración de Firebase
+
+La aplicación Android se encuentra registrada en Firebase con el package:
+
+```text
+com.example.unitasky
+```
+
+El archivo real descargado desde Firebase Console se encuentra integrado en:
+
+```text
+app/google-services.json
+```
+
+Android Studio puede procesar esta configuración mediante el plugin de Google Services. Firebase Authentication ya está disponible como dependencia, pero en este avance el Login y Registro continúan funcionando con SQLite.
+
 ## Requisitos
 
 - Android 10 o superior (`minSdk 29`).
