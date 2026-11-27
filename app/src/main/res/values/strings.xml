@@ -201,6 +201,11 @@
     <string name="error_correo_registrado">Este correo ya está registrado</string>
     <string name="toast_usuario_registrado">Usuario registrado correctamente</string>
     <string name="toast_error_registrar_usuario">No se pudo registrar el usuario</string>
+    <string name="toast_usuario_registrado_firebase">Usuario registrado correctamente</string>
+    <string name="error_correo_registrado_firebase">Este correo ya está registrado en Firebase</string>
+    <string name="error_password_firebase">La contraseña no cumple los requisitos de Firebase</string>
+    <string name="toast_error_conexion_firebase">No se pudo conectar con Firebase. Revisa tu conexión.</string>
+    <string name="toast_error_registro_firebase">No se pudo completar el registro en Firebase</string>
     <string name="sesion_actual">Sesión actual</string>
     <string name="formato_usuario_sesion">Sesión iniciada como: %1$s</string>
     <string name="formato_usuario_sesion_nombre">Hola, %1$s · %2$s</string>

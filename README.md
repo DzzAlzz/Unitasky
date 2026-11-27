@@ -44,36 +44,26 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - Sensor de proximidad
 
 
-## Integración inicial con Firebase
+## Firebase Authentication en el registro
 
-Desde el Avance 37, UniTasky queda preparado para comenzar a utilizar Firebase de forma progresiva. En esta etapa se incorporó únicamente la configuración base de Firebase y la dependencia de **Firebase Authentication**.
+Desde el Avance 38, UniTasky utiliza Firebase Authentication de forma progresiva para crear nuevas cuentas mediante correo y contraseña. SQLite continúa siendo la persistencia local principal porque las tareas, asignaturas, sesiones de enfoque y el identificador local del usuario todavía dependen de la base de datos del dispositivo.
 
-Por ahora, el funcionamiento de la aplicación no cambia:
-
-- El registro de usuarios continúa utilizando SQLite.
-- El inicio de sesión continúa utilizando SQLite.
-- `SessionManager` sigue guardando solamente el estado de sesión y el identificador local del usuario.
-- `PasswordUtils` continúa utilizando el hash local mientras la autenticación siga funcionando con SQLite.
-- Las asignaturas, tareas y sesiones de enfoque continúan almacenándose localmente.
-- Cloud Firestore todavía no está implementado.
-
-La configuración utiliza Firebase Android BoM para mantener compatibles las dependencias de Firebase y deja disponible el SDK de Firebase Authentication para los próximos avances.
-
-### Archivo de configuración de Firebase
-
-La aplicación Android se encuentra registrada en Firebase con el package:
+El flujo actual es:
 
 ```text
-com.example.unitasky
+Registro → Firebase Authentication + SQLite
+Login → SQLite
 ```
 
-El archivo real descargado desde Firebase Console se encuentra integrado en:
+Al registrar una cuenta, Firebase Authentication crea primero el usuario remoto y después UniTasky guarda también el perfil local utilizando el mecanismo existente y `PasswordUtils`. Al finalizar correctamente el registro, la sesión temporal de Firebase se cierra para conservar el flujo actual hacia el Login.
+
+El archivo real de configuración continúa en:
 
 ```text
 app/google-services.json
 ```
 
-Android Studio puede procesar esta configuración mediante el plugin de Google Services. Firebase Authentication ya está disponible como dependencia, pero en este avance el Login y Registro continúan funcionando con SQLite.
+Cloud Firestore, sincronización en la nube y Login mediante Firebase todavía no están implementados.
 
 ## Requisitos
 
