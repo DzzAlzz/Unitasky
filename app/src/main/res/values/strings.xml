@@ -278,4 +278,5 @@
     <string name="error_cuenta_local_sin_firebase">Esta cuenta local todavía no está registrada en Firebase</string>
     <string name="toast_demasiados_intentos_firebase">Demasiados intentos. Inténtalo nuevamente más tarde.</string>
     <string name="toast_error_login_firebase">No se pudo completar el inicio de sesión con Firebase</string>
+    <string name="toast_error_vincular_firebase">No se pudo vincular la cuenta con el perfil local</string>
 </resources>

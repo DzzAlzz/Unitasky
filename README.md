@@ -44,26 +44,31 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - Sensor de proximidad
 
 
-## Firebase Authentication en Registro y Login
+## Firebase Authentication y vinculación local mediante UID
 
-Desde el Avance 39, UniTasky utiliza Firebase Authentication de forma progresiva tanto para registrar cuentas como para validar el inicio de sesión mediante correo y contraseña. SQLite continúa siendo la persistencia local principal porque las tareas, asignaturas, sesiones de enfoque y el identificador local del usuario todavía dependen de la base de datos del dispositivo.
+Desde el Avance 40, UniTasky mantiene Firebase Authentication para el Registro y el Login, pero ahora cada cuenta Firebase puede asociarse de forma estable con su perfil local mediante `firebase_uid`. SQLite continúa siendo la persistencia local principal y `usuario_id` sigue siendo el identificador utilizado internamente por tareas, asignaturas y sesiones de enfoque.
 
-El flujo actual es:
+El vínculo actual es:
 
 ```text
-Registro → Firebase Authentication + SQLite
-Login → Firebase Authentication + SQLite
+Firebase Authentication
+        ↓
+firebase_uid
+        ↓
+usuario SQLite
+        ↓
+usuario_id local
 ```
 
-Al registrar una cuenta, Firebase crea primero el usuario remoto y UniTasky guarda también el perfil local. Al iniciar sesión, Firebase valida las credenciales y después UniTasky busca el mismo correo en SQLite para recuperar el `usuario_id` utilizado por el resto de la aplicación. `SessionManager` continúa administrando la sesión local con ese identificador.
+Los usuarios nuevos guardan su UID al registrarse. Para cuentas creadas en los Avances 38 o 39, la primera autenticación del Avance 40 intenta buscar primero por UID; si todavía no existe la asociación, utiliza el correo autenticado como compatibilidad, guarda el UID en SQLite y continúa con el mismo `usuario_id` local. No se crean perfiles duplicados automáticamente.
 
-Al cerrar sesión se limpian tanto la sesión local como la sesión de Firebase. El archivo real de configuración continúa en:
+Al cerrar sesión se limpian tanto `SessionManager` como Firebase Authentication. El archivo real de configuración continúa en:
 
 ```text
 app/google-services.json
 ```
 
-Cloud Firestore, sincronización en la nube y el uso de Firebase UID dentro de SQLite todavía no están implementados.
+Cloud Firestore y la sincronización en la nube todavía no están implementados. Este avance solo prepara una identificación estable entre Firebase y SQLite para futuras integraciones.
 
 ## Requisitos
 
@@ -96,7 +101,7 @@ Las tablas utilizadas son:
 - `tareas`
 - `sesiones_enfoque`
 
-La base de datos mantiene `VERSION_BD = 4`.
+La base de datos mantiene `VERSION_BD = 5`. La versión 5 agrega `firebase_uid` como columna opcional en `usuarios`, conservando los datos de versiones anteriores mediante una migración controlada.
 
 ## Seguridad y buenas prácticas
 

@@ -21,6 +21,7 @@ public final class UniTaskyContract {
         public static final String COLUMN_NOMBRE = "nombre";
         public static final String COLUMN_CORREO = "correo";
         public static final String COLUMN_PASSWORD = "password";
+        public static final String COLUMN_FIREBASE_UID = "firebase_uid";
     }
 
     /** Constantes de la tabla de asignaturas. */

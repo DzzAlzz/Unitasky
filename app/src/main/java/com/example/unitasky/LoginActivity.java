@@ -9,6 +9,7 @@ import com.google.firebase.FirebaseTooManyRequestsException;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
+import com.google.firebase.auth.FirebaseUser;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -160,15 +161,48 @@ public class LoginActivity extends Activity {
                         return;
                     }
 
-                    buscarUsuarioLocal(correo);
+                    FirebaseUser usuarioFirebase = firebaseAuth.getCurrentUser();
+                    if (usuarioFirebase == null || usuarioFirebase.getUid() == null
+                            || usuarioFirebase.getUid().trim().isEmpty()) {
+                        firebaseAuth.signOut();
+                        finalizarAutenticacion();
+                        Toast.makeText(this, R.string.toast_error_login_firebase, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    String correoFirebase = usuarioFirebase.getEmail();
+                    String correoParaVincular = correoFirebase == null || correoFirebase.trim().isEmpty()
+                            ? correo
+                            : correoFirebase.trim();
+
+                    buscarUsuarioLocalPorUid(usuarioFirebase.getUid(), correoParaVincular);
                 });
     }
 
     /**
-     * Después de que Firebase valida las credenciales, recupera el perfil local
-     * para conservar el usuario_id utilizado por tareas, asignaturas y sesiones.
+     * El UID es el vínculo principal entre Firebase Authentication y SQLite.
+     * Si todavía no existe asociación, se usa el correo una sola vez como fallback
+     * para compatibilizar cuentas creadas en los Avances 38 y 39.
      */
-    private void buscarUsuarioLocal(String correo) {
+    private void buscarUsuarioLocalPorUid(String firebaseUid, String correo) {
+        tareaRepository.obtenerUsuarioPorFirebaseUidAsync(firebaseUid, usuario ->
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        firebaseAuth.signOut();
+                        return;
+                    }
+
+                    if (usuario != null) {
+                        iniciarSesionLocal(usuario);
+                        return;
+                    }
+
+                    buscarUsuarioLocalPorCorreoParaVincular(firebaseUid, correo);
+                })
+        );
+    }
+
+    private void buscarUsuarioLocalPorCorreoParaVincular(String firebaseUid, String correo) {
         tareaRepository.obtenerUsuarioPorCorreoAsync(correo, usuario ->
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
@@ -181,6 +215,26 @@ public class LoginActivity extends Activity {
                         finalizarAutenticacion();
                         edtCorreo.setError(getString(R.string.error_usuario_local_no_encontrado));
                         edtCorreo.requestFocus();
+                        return;
+                    }
+
+                    vincularFirebaseUid(usuario, firebaseUid);
+                })
+        );
+    }
+
+    private void vincularFirebaseUid(Usuario usuario, String firebaseUid) {
+        tareaRepository.actualizarFirebaseUidAsync(usuario.getId(), firebaseUid, actualizado ->
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        firebaseAuth.signOut();
+                        return;
+                    }
+
+                    if (!Boolean.TRUE.equals(actualizado)) {
+                        firebaseAuth.signOut();
+                        finalizarAutenticacion();
+                        Toast.makeText(this, R.string.toast_error_vincular_firebase, Toast.LENGTH_SHORT).show();
                         return;
                     }
 

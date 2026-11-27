@@ -146,12 +146,22 @@ public class RegistroActivity extends Activity {
                         return;
                     }
 
-                    insertarUsuarioLocal(nombre, correo, password);
+                    FirebaseUser usuarioFirebase = task.getResult() != null
+                            ? task.getResult().getUser()
+                            : firebaseAuth.getCurrentUser();
+
+                    if (usuarioFirebase == null || usuarioFirebase.getUid() == null
+                            || usuarioFirebase.getUid().trim().isEmpty()) {
+                        eliminarCuentaFirebaseTrasFalloLocal();
+                        return;
+                    }
+
+                    insertarUsuarioLocal(nombre, correo, password, usuarioFirebase.getUid());
                 });
     }
 
-    private void insertarUsuarioLocal(String nombre, String correo, String password) {
-        tareaRepository.insertarUsuarioAsync(nombre, correo, password, idUsuario ->
+    private void insertarUsuarioLocal(String nombre, String correo, String password, String firebaseUid) {
+        tareaRepository.insertarUsuarioAsync(nombre, correo, password, firebaseUid, idUsuario ->
                 runOnUiThread(() -> {
                     if (idUsuario == null || idUsuario == -1L) {
                         eliminarCuentaFirebaseTrasFalloLocal();

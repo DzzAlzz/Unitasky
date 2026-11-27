@@ -22,7 +22,7 @@ import java.util.List;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "unitasky.db";
-    private static final int VERSION_BD = 4;
+    private static final int VERSION_BD = 5;
 
     // Los nombres de tablas y columnas provienen de la Contract Class.
     private static final String TABLA_USUARIOS = UniTaskyContract.UsuarioEntry.TABLE_NAME;
@@ -30,6 +30,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String COL_USUARIO_NOMBRE = UniTaskyContract.UsuarioEntry.COLUMN_NOMBRE;
     private static final String COL_USUARIO_CORREO = UniTaskyContract.UsuarioEntry.COLUMN_CORREO;
     private static final String COL_USUARIO_PASSWORD = UniTaskyContract.UsuarioEntry.COLUMN_PASSWORD;
+    private static final String COL_USUARIO_FIREBASE_UID = UniTaskyContract.UsuarioEntry.COLUMN_FIREBASE_UID;
 
     private static final String TABLA_ASIGNATURAS = UniTaskyContract.AsignaturaEntry.TABLE_NAME;
     private static final String COL_ASIGNATURA_PK = UniTaskyContract.AsignaturaEntry.COLUMN_ID;
@@ -99,7 +100,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 COL_USUARIO_PK + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
                 COL_USUARIO_NOMBRE + " TEXT NOT NULL, " +
                 COL_USUARIO_CORREO + " TEXT NOT NULL COLLATE NOCASE UNIQUE, " +
-                COL_USUARIO_PASSWORD + " TEXT NOT NULL" +
+                COL_USUARIO_PASSWORD + " TEXT NOT NULL, " +
+                COL_USUARIO_FIREBASE_UID + " TEXT" +
                 ")";
         db.execSQL(sql);
     }
@@ -202,6 +204,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             // Las tablas y datos existentes se conservan.
             crearTablaSesionesEnfoque(db);
         }
+
+        if (oldVersion < 5) {
+            // Avance 40: vincula progresivamente cada usuario local con Firebase.
+            // La columna admite NULL para conservar cuentas creadas en versiones anteriores.
+            if (!columnaExiste(db, TABLA_USUARIOS, COL_USUARIO_FIREBASE_UID)) {
+                db.execSQL("ALTER TABLE " + TABLA_USUARIOS +
+                        " ADD COLUMN " + COL_USUARIO_FIREBASE_UID + " TEXT");
+            }
+        }
     }
 
     private void crearTablaAsignaturasVersion2(SQLiteDatabase db) {
@@ -265,11 +276,31 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      * @return ID generado por SQLite o -1 si la inserción falla.
      */
     public long insertarUsuario(String nombre, String correo, String password) {
+        return insertarUsuario(nombre, correo, password, null);
+    }
+
+    /**
+     * Inserta un usuario local y, cuando está disponible, conserva el UID entregado por Firebase.
+     *
+     * @param nombre nombre del usuario.
+     * @param correo correo del usuario.
+     * @param password contraseña que se almacena únicamente como hash local.
+     * @param firebaseUid UID de Firebase Authentication; puede ser null para cuentas antiguas.
+     * @return ID generado por SQLite o -1 si la inserción falla.
+     */
+    public long insertarUsuario(String nombre, String correo, String password, String firebaseUid) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues valores = new ContentValues();
         valores.put(COL_USUARIO_NOMBRE, nombre.trim());
         valores.put(COL_USUARIO_CORREO, correo.trim().toLowerCase());
         valores.put(COL_USUARIO_PASSWORD, PasswordUtils.sha256(password));
+
+        if (firebaseUid == null || firebaseUid.trim().isEmpty()) {
+            valores.putNull(COL_USUARIO_FIREBASE_UID);
+        } else {
+            valores.put(COL_USUARIO_FIREBASE_UID, firebaseUid.trim());
+        }
+
         return db.insert(TABLA_USUARIOS, null, valores);
     }
 
@@ -361,6 +392,69 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         } finally {
             cursor.close();
         }
+    }
+
+    /**
+     * Obtiene el usuario local asociado a un UID de Firebase Authentication.
+     *
+     * @param firebaseUid UID entregado por Firebase.
+     * @return usuario local encontrado o null si todavía no existe la asociación.
+     */
+    public Usuario obtenerUsuarioPorFirebaseUid(String firebaseUid) {
+        if (firebaseUid == null || firebaseUid.trim().isEmpty()) {
+            return null;
+        }
+
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.query(
+                TABLA_USUARIOS,
+                new String[]{COL_USUARIO_PK, COL_USUARIO_NOMBRE, COL_USUARIO_CORREO},
+                COL_USUARIO_FIREBASE_UID + " = ?",
+                new String[]{firebaseUid.trim()},
+                null,
+                null,
+                null,
+                "1"
+        );
+
+        try {
+            if (cursor.moveToFirst()) {
+                return crearUsuarioDesdeCursor(cursor);
+            }
+            return null;
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * Asocia un usuario local existente con su UID de Firebase sin modificar otros datos.
+     * Solo permite completar una asociación vacía o reafirmar el mismo UID.
+     *
+     * @param usuarioId ID local del usuario.
+     * @param firebaseUid UID autenticado por Firebase.
+     * @return true si la asociación quedó guardada correctamente.
+     */
+    public boolean actualizarFirebaseUid(long usuarioId, String firebaseUid) {
+        if (usuarioId <= 0 || firebaseUid == null || firebaseUid.trim().isEmpty()) {
+            return false;
+        }
+
+        String uidNormalizado = firebaseUid.trim();
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues valores = new ContentValues();
+        valores.put(COL_USUARIO_FIREBASE_UID, uidNormalizado);
+
+        int filasActualizadas = db.update(
+                TABLA_USUARIOS,
+                valores,
+                COL_USUARIO_PK + " = ? AND (" +
+                        COL_USUARIO_FIREBASE_UID + " IS NULL OR TRIM(" +
+                        COL_USUARIO_FIREBASE_UID + ") = '' OR " +
+                        COL_USUARIO_FIREBASE_UID + " = ?)",
+                new String[]{String.valueOf(usuarioId), uidNormalizado}
+        );
+        return filasActualizadas > 0;
     }
 
     /**
