@@ -38,9 +38,11 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - SQLite
 - SQLiteOpenHelper
 - Firebase Authentication
+- Firebase UID
 - Cloud Firestore (perfil básico)
 - RecyclerView
 - CardView
+- ConstraintLayout
 - SharedPreferences
 - ExecutorService
 - Sensor de proximidad
@@ -48,7 +50,7 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 
 ## Firebase Authentication, UID y perfil básico en Cloud Firestore
 
-En el Avance 42, UniTasky mantiene estabilizada la integración iniciada previamente: Firebase Authentication para Registro y Login, `firebase_uid` como vínculo estable con el usuario local y Cloud Firestore únicamente para el perfil básico. SQLite continúa siendo el sistema principal para tareas, asignaturas y sesiones de enfoque.
+En la versión definitiva del Avance 43, UniTasky mantiene estabilizada la integración iniciada previamente: Firebase Authentication para Registro y Login, `firebase_uid` como vínculo estable con el usuario local y Cloud Firestore únicamente para el perfil básico. SQLite continúa siendo el sistema principal para tareas, asignaturas y sesiones de enfoque.
 
 El esquema actual es:
 
@@ -70,12 +72,12 @@ Las reglas sugeridas para este avance están en:
 docs/firebase/firestore_rules_avance41.txt
 ```
 
-y restringen el acceso para que cada usuario autenticado trabaje únicamente con su propio documento. Antes de probar esta función se debe crear manualmente Cloud Firestore desde Firebase Console y copiar estas reglas en la pestaña **Rules**. En esta versión final del Avance 42 todavía no existe sincronización de tareas, asignaturas ni sesiones de enfoque con Firestore.
+y restringen el acceso para que cada usuario autenticado trabaje únicamente con su propio documento. Antes de probar esta función se debe crear manualmente Cloud Firestore desde Firebase Console y copiar estas reglas en la pestaña **Rules**. En esta versión definitiva del Avance 43 no existe sincronización de tareas, asignaturas ni sesiones de enfoque con Firestore.
 
 
-## Estado de estabilización - Avance 42
+## Estado definitivo - Avance 43
 
-El Avance 42 no agrega nuevas funciones ni tecnologías. Se utiliza como cierre técnico para mantener estable la integración ya existente. Al abrir la aplicación, la sesión solo se conserva cuando existe tanto una sesión local válida como un usuario autenticado en Firebase; si ambas no coinciden, UniTasky vuelve al Login sin borrar los datos académicos locales.
+El Avance 43 no agrega nuevas funciones ni tecnologías. Corresponde al cierre definitivo y preparación de entrega, conservando el código funcional estabilizado en el Avance 42. Al abrir la aplicación, la sesión solo se conserva cuando existe tanto una sesión local válida como un usuario autenticado en Firebase; si ambas no coinciden, UniTasky vuelve al Login sin borrar los datos académicos locales.
 
 La distribución final de responsabilidades es:
 
@@ -85,6 +87,8 @@ Firebase UID            → vínculo estable del usuario
 Cloud Firestore         → perfil básico
 SQLite                  → tareas, asignaturas y sesiones de enfoque
 ```
+
+Esta entrega final mantiene las tareas, asignaturas y sesiones de enfoque exclusivamente en SQLite. Cloud Firestore se limita al perfil básico y no reemplaza la persistencia académica local.
 
 ## Requisitos
 
