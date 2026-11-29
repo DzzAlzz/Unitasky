@@ -2,6 +2,7 @@ package com.example.unitasky;
 
 import com.example.unitasky.model.Usuario;
 import com.example.unitasky.repository.TareaRepository;
+import com.example.unitasky.util.FirestoreProfileHelper;
 import com.example.unitasky.util.SessionManager;
 
 import com.google.firebase.FirebaseNetworkException;
@@ -39,6 +40,7 @@ public class LoginActivity extends Activity {
     private TareaRepository tareaRepository;
     private SessionManager sessionManager;
     private FirebaseAuth firebaseAuth;
+    private FirestoreProfileHelper firestoreProfileHelper;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,6 +61,7 @@ public class LoginActivity extends Activity {
         tareaRepository = new TareaRepository(this);
         sessionManager = new SessionManager(this);
         firebaseAuth = FirebaseAuth.getInstance();
+        firestoreProfileHelper = new FirestoreProfileHelper();
 
         btnIniciarSesion.setOnClickListener(v -> validarLogin());
 
@@ -244,6 +247,31 @@ public class LoginActivity extends Activity {
     }
 
     private void iniciarSesionLocal(Usuario usuario) {
+        FirebaseUser usuarioFirebase = firebaseAuth.getCurrentUser();
+        if (usuarioFirebase == null || usuarioFirebase.getUid() == null
+                || usuarioFirebase.getUid().trim().isEmpty()) {
+            firebaseAuth.signOut();
+            finalizarAutenticacion();
+            Toast.makeText(this, R.string.toast_error_login_firebase, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String correoFirebase = usuarioFirebase.getEmail();
+        String correoPerfil = correoFirebase == null || correoFirebase.trim().isEmpty()
+                ? usuario.getCorreo()
+                : correoFirebase.trim();
+
+        // Firestore es complementario en este avance: se comprueba o completa el perfil
+        // sin convertir la nube en un requisito para abrir la sesión local.
+        firestoreProfileHelper.asegurarPerfil(
+                usuarioFirebase.getUid(),
+                usuario.getNombre(),
+                correoPerfil,
+                (exitoso, creado) -> {
+                    // Si falla, el próximo Login volverá a intentar completar el perfil.
+                }
+        );
+
         sessionManager.iniciarSesion(usuario);
         autenticando = false;
         Toast.makeText(this, R.string.toast_login_correcto, Toast.LENGTH_SHORT).show();

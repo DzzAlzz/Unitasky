@@ -37,6 +37,8 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - Gradle Groovy
 - SQLite
 - SQLiteOpenHelper
+- Firebase Authentication
+- Cloud Firestore (perfil básico)
 - RecyclerView
 - CardView
 - SharedPreferences
@@ -44,31 +46,31 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - Sensor de proximidad
 
 
-## Firebase Authentication y vinculación local mediante UID
+## Firebase Authentication, UID y perfil básico en Cloud Firestore
 
-Desde el Avance 40, UniTasky mantiene Firebase Authentication para el Registro y el Login, pero ahora cada cuenta Firebase puede asociarse de forma estable con su perfil local mediante `firebase_uid`. SQLite continúa siendo la persistencia local principal y `usuario_id` sigue siendo el identificador utilizado internamente por tareas, asignaturas y sesiones de enfoque.
+Desde el Avance 41, UniTasky mantiene Firebase Authentication para Registro y Login, conserva `firebase_uid` como vínculo estable con el usuario local y agrega una primera integración controlada con Cloud Firestore. Firestore se utiliza únicamente para el perfil básico del usuario; SQLite continúa siendo el sistema principal para tareas, asignaturas y sesiones de enfoque.
 
-El vínculo actual es:
+El esquema actual es:
 
 ```text
 Firebase Authentication
         ↓
 firebase_uid
-        ↓
-usuario SQLite
-        ↓
-usuario_id local
+        ├── SQLite → usuario_id local → tareas / asignaturas / sesiones
+        └── Firestore → usuarios/{firebase_uid} → perfil básico
 ```
 
-Los usuarios nuevos guardan su UID al registrarse. Para cuentas creadas en los Avances 38 o 39, la primera autenticación del Avance 40 intenta buscar primero por UID; si todavía no existe la asociación, utiliza el correo autenticado como compatibilidad, guarda el UID en SQLite y continúa con el mismo `usuario_id` local. No se crean perfiles duplicados automáticamente.
+El documento `usuarios/{firebase_uid}` almacena solamente `uid`, `nombre`, `correo`, `fecha_creacion` y `ultima_actualizacion`. No se guardan contraseñas, hashes, tokens ni el `usuario_id` local. Las fechas se generan mediante timestamp del servidor de Firestore.
 
-Al cerrar sesión se limpian tanto `SessionManager` como Firebase Authentication. El archivo real de configuración continúa en:
+Los usuarios nuevos intentan crear su perfil Firestore después de quedar registrados correctamente en Firebase Authentication y SQLite. Si Firestore presenta un fallo temporal, la cuenta válida no se elimina y el perfil puede completarse durante un Login posterior. Los usuarios de avances anteriores también pueden crear automáticamente su documento `usuarios/{uid}` al iniciar sesión si todavía no existe.
+
+Las reglas sugeridas para este avance están en:
 
 ```text
-app/google-services.json
+docs/firebase/firestore_rules_avance41.txt
 ```
 
-Cloud Firestore y la sincronización en la nube todavía no están implementados. Este avance solo prepara una identificación estable entre Firebase y SQLite para futuras integraciones.
+y restringen el acceso para que cada usuario autenticado trabaje únicamente con su propio documento. Antes de probar esta función se debe crear manualmente Cloud Firestore desde Firebase Console y copiar estas reglas en la pestaña **Rules**. En este avance todavía no existe sincronización de tareas, asignaturas ni sesiones de enfoque con Firestore.
 
 ## Requisitos
 

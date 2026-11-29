@@ -1,6 +1,7 @@
 package com.example.unitasky;
 
 import com.example.unitasky.repository.TareaRepository;
+import com.example.unitasky.util.FirestoreProfileHelper;
 
 import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.auth.FirebaseAuth;
@@ -30,6 +31,7 @@ public class RegistroActivity extends Activity {
     private Button btnCrearCuenta;
     private TareaRepository tareaRepository;
     private FirebaseAuth firebaseAuth;
+    private FirestoreProfileHelper firestoreProfileHelper;
     private boolean registrando = false;
 
     @Override
@@ -50,6 +52,7 @@ public class RegistroActivity extends Activity {
 
         tareaRepository = new TareaRepository(this);
         firebaseAuth = FirebaseAuth.getInstance();
+        firestoreProfileHelper = new FirestoreProfileHelper();
 
         btnCrearCuenta.setOnClickListener(v -> validarRegistro());
         txtVolverLogin.setOnClickListener(v -> finish());
@@ -168,6 +171,18 @@ public class RegistroActivity extends Activity {
                         return;
                     }
 
+                    crearPerfilFirestore(nombre, correo, firebaseUid);
+                })
+        );
+    }
+
+    /**
+     * Crea el perfil básico en usuarios/{uid}. Un fallo temporal de Firestore no
+     * elimina una cuenta válida de Authentication ni el usuario ya guardado en SQLite.
+     */
+    private void crearPerfilFirestore(String nombre, String correo, String firebaseUid) {
+        firestoreProfileHelper.crearPerfil(firebaseUid, nombre, correo, (exitoso, creado) ->
+                runOnUiThread(() -> {
                     firebaseAuth.signOut();
                     registrando = false;
                     btnCrearCuenta.setEnabled(true);
@@ -176,11 +191,10 @@ public class RegistroActivity extends Activity {
                         return;
                     }
 
-                    Toast.makeText(
-                            this,
-                            R.string.toast_usuario_registrado_firebase,
-                            Toast.LENGTH_SHORT
-                    ).show();
+                    int mensaje = exitoso
+                            ? R.string.toast_usuario_registrado_firestore
+                            : R.string.toast_usuario_registrado_firestore_pendiente;
+                    Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show();
                     finish();
                 })
         );

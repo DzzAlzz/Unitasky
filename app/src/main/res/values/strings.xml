@@ -279,4 +279,7 @@
     <string name="toast_demasiados_intentos_firebase">Demasiados intentos. Inténtalo nuevamente más tarde.</string>
     <string name="toast_error_login_firebase">No se pudo completar el inicio de sesión con Firebase</string>
     <string name="toast_error_vincular_firebase">No se pudo vincular la cuenta con el perfil local</string>
+    <string name="toast_usuario_registrado_firestore">Cuenta creada y perfil en la nube configurado correctamente</string>
+    <string name="toast_usuario_registrado_firestore_pendiente">Cuenta creada correctamente. El perfil en la nube se completará cuando haya conexión.</string>
+    <string name="toast_firestore_no_disponible_login">Sesión iniciada. El perfil en la nube no pudo comprobarse en este momento.</string>
 </resources>
