@@ -9,7 +9,7 @@ UniTasky es una aplicación Android que desarrollé para organizar tareas y acti
 - **Asignatura:** Programación Android
 - **Docente:** Leopoldo Rodríguez
 - **Desarrollo:** Android nativo con Java y XML
-- **Persistencia:** SQLite local
+- **Persistencia:** SQLite local + perfil básico en Cloud Firestore
 - **Versión mínima:** Android 10 (`minSdk 29`)
 
 ## ¿Qué problema resuelve?
@@ -18,8 +18,8 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 
 ## Funcionalidades principales
 
-- Registro e inicio de sesión.
-- Sesión de usuario guardada localmente.
+- Registro e inicio de sesión mediante Firebase Authentication.
+- Sesión interna vinculada con Firebase UID y `usuario_id` local.
 - Dashboard con resumen académico.
 - Crear, editar, eliminar y completar tareas.
 - Búsqueda, filtros y orden de tareas.
@@ -48,7 +48,7 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 
 ## Firebase Authentication, UID y perfil básico en Cloud Firestore
 
-Desde el Avance 41, UniTasky mantiene Firebase Authentication para Registro y Login, conserva `firebase_uid` como vínculo estable con el usuario local y agrega una primera integración controlada con Cloud Firestore. Firestore se utiliza únicamente para el perfil básico del usuario; SQLite continúa siendo el sistema principal para tareas, asignaturas y sesiones de enfoque.
+En el Avance 42, UniTasky mantiene estabilizada la integración iniciada previamente: Firebase Authentication para Registro y Login, `firebase_uid` como vínculo estable con el usuario local y Cloud Firestore únicamente para el perfil básico. SQLite continúa siendo el sistema principal para tareas, asignaturas y sesiones de enfoque.
 
 El esquema actual es:
 
@@ -70,7 +70,21 @@ Las reglas sugeridas para este avance están en:
 docs/firebase/firestore_rules_avance41.txt
 ```
 
-y restringen el acceso para que cada usuario autenticado trabaje únicamente con su propio documento. Antes de probar esta función se debe crear manualmente Cloud Firestore desde Firebase Console y copiar estas reglas en la pestaña **Rules**. En este avance todavía no existe sincronización de tareas, asignaturas ni sesiones de enfoque con Firestore.
+y restringen el acceso para que cada usuario autenticado trabaje únicamente con su propio documento. Antes de probar esta función se debe crear manualmente Cloud Firestore desde Firebase Console y copiar estas reglas en la pestaña **Rules**. En esta versión final del Avance 42 todavía no existe sincronización de tareas, asignaturas ni sesiones de enfoque con Firestore.
+
+
+## Estado de estabilización - Avance 42
+
+El Avance 42 no agrega nuevas funciones ni tecnologías. Se utiliza como cierre técnico para mantener estable la integración ya existente. Al abrir la aplicación, la sesión solo se conserva cuando existe tanto una sesión local válida como un usuario autenticado en Firebase; si ambas no coinciden, UniTasky vuelve al Login sin borrar los datos académicos locales.
+
+La distribución final de responsabilidades es:
+
+```text
+Firebase Authentication → autenticación
+Firebase UID            → vínculo estable del usuario
+Cloud Firestore         → perfil básico
+SQLite                  → tareas, asignaturas y sesiones de enfoque
+```
 
 ## Requisitos
 
@@ -169,13 +183,13 @@ Estas capturas corresponden al funcionamiento real de UniTasky durante las prueb
 
 El siguiente diagrama muestra las principales Activities de UniTasky y cómo se relacionan mediante la navegación de la aplicación.
 
-![Diagrama de Navegación de UniTasky](./docs/diagramas/UniTasky_Diagrama_Navegacion.png)
+![Diagrama de Navegación de UniTasky](<./docs/diagramas/Diagrama de Navegación y Flujo Unitasky.png>)
 
 ## Modelo Entidad-Relación de SQLite
 
 El modelo representa las tablas `usuarios`, `asignaturas`, `tareas` y `sesiones_enfoque`, junto con las relaciones utilizadas por la aplicación.
 
-![Modelo Entidad-Relación de UniTasky](./docs/diagramas/UniTasky_MER_SQLite.png)
+![Modelo Entidad-Relación de UniTasky](<./docs/diagramas/Diagrama Modelo Entidad-Relación Unitasky.png>)
 
 ## Documentación en código
 

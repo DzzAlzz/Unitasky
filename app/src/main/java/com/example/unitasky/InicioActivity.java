@@ -92,7 +92,15 @@ public class InicioActivity extends Activity {
             return;
         }
 
-        if (!sessionManager.haySesionIniciada()) {
+        FirebaseAuth firebaseAuth = FirebaseAuth.getInstance();
+        String firebaseUid = firebaseAuth.getCurrentUser() == null
+                ? null
+                : firebaseAuth.getCurrentUser().getUid();
+        if (!sessionManager.haySesionIniciada()
+                || firebaseUid == null
+                || firebaseUid.trim().isEmpty()) {
+            sessionManager.cerrarSesion();
+            firebaseAuth.signOut();
             volverAlLogin();
             return;
         }
@@ -100,7 +108,8 @@ public class InicioActivity extends Activity {
         validandoSesion = true;
         long usuarioId = sessionManager.getUsuarioId();
 
-        tareaRepository.obtenerUsuarioPorIdAsync(usuarioId, usuario ->
+        // Verifica que la sesión Firebase y la sesión SQLite correspondan al mismo usuario.
+        tareaRepository.obtenerUsuarioPorFirebaseUidAsync(firebaseUid, usuario ->
                 runOnUiThread(() -> {
                     validandoSesion = false;
 
@@ -108,9 +117,9 @@ public class InicioActivity extends Activity {
                         return;
                     }
 
-                    if (usuario == null) {
+                    if (usuario == null || usuario.getId() != usuarioId) {
                         sessionManager.cerrarSesion();
-                        FirebaseAuth.getInstance().signOut();
+                        firebaseAuth.signOut();
                         volverAlLogin();
                         return;
                     }
