@@ -1,6 +1,14 @@
 package com.example.unitasky;
 
 import com.example.unitasky.repository.TareaRepository;
+import com.example.unitasky.util.FirestoreProfileHelper;
+
+import com.google.firebase.FirebaseNetworkException;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
+import com.google.firebase.auth.FirebaseAuthUserCollisionException;
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException;
+import com.google.firebase.auth.FirebaseUser;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -22,6 +30,8 @@ public class RegistroActivity extends Activity {
     private EditText edtConfirmarPassword;
     private Button btnCrearCuenta;
     private TareaRepository tareaRepository;
+    private FirebaseAuth firebaseAuth;
+    private FirestoreProfileHelper firestoreProfileHelper;
     private boolean registrando = false;
 
     @Override
@@ -41,6 +51,8 @@ public class RegistroActivity extends Activity {
         TextView txtVolverLogin = findViewById(R.id.txtVolverLogin);
 
         tareaRepository = new TareaRepository(this);
+        firebaseAuth = FirebaseAuth.getInstance();
+        firestoreProfileHelper = new FirestoreProfileHelper();
 
         btnCrearCuenta.setOnClickListener(v -> validarRegistro());
         txtVolverLogin.setOnClickListener(v -> finish());
@@ -119,34 +131,141 @@ public class RegistroActivity extends Activity {
                         return;
                     }
 
-                    insertarUsuario(nombre, correo, password);
+                    registrarEnFirebase(nombre, correo, password);
                 })
         );
     }
 
-    private void insertarUsuario(String nombre, String correo, String password) {
-        tareaRepository.insertarUsuarioAsync(nombre, correo, password, idUsuario ->
+    /**
+     * Crea primero la cuenta mediante Firebase Authentication. Si Firebase responde
+     * correctamente, el usuario se guarda también en SQLite para conservar el
+     * funcionamiento local de UniTasky.
+     */
+    private void registrarEnFirebase(String nombre, String correo, String password) {
+        firebaseAuth.createUserWithEmailAndPassword(correo, password)
+                .addOnCompleteListener(task -> {
+                    if (!task.isSuccessful()) {
+                        finalizarRegistroConErrorFirebase(task.getException());
+                        return;
+                    }
+
+                    FirebaseUser usuarioFirebase = task.getResult() != null
+                            ? task.getResult().getUser()
+                            : firebaseAuth.getCurrentUser();
+
+                    if (usuarioFirebase == null || usuarioFirebase.getUid() == null
+                            || usuarioFirebase.getUid().trim().isEmpty()) {
+                        eliminarCuentaFirebaseTrasFalloLocal();
+                        return;
+                    }
+
+                    insertarUsuarioLocal(nombre, correo, password, usuarioFirebase.getUid());
+                });
+    }
+
+    private void insertarUsuarioLocal(String nombre, String correo, String password, String firebaseUid) {
+        tareaRepository.insertarUsuarioAsync(nombre, correo, password, firebaseUid, idUsuario ->
                 runOnUiThread(() -> {
+                    if (idUsuario == null || idUsuario == -1L) {
+                        eliminarCuentaFirebaseTrasFalloLocal();
+                        return;
+                    }
+
+                    crearPerfilFirestore(nombre, correo, firebaseUid);
+                })
+        );
+    }
+
+    /**
+     * Crea el perfil básico en usuarios/{uid}. Un fallo temporal de Firestore no
+     * elimina una cuenta válida de Authentication ni el usuario ya guardado en SQLite.
+     */
+    private void crearPerfilFirestore(String nombre, String correo, String firebaseUid) {
+        firestoreProfileHelper.crearPerfil(firebaseUid, nombre, correo, (exitoso, creado) ->
+                runOnUiThread(() -> {
+                    firebaseAuth.signOut();
+                    registrando = false;
+                    btnCrearCuenta.setEnabled(true);
+
                     if (isFinishing() || isDestroyed()) {
                         return;
                     }
 
-                    registrando = false;
-                    btnCrearCuenta.setEnabled(true);
-
-                    if (idUsuario == null || idUsuario == -1L) {
-                        Toast.makeText(
-                                this,
-                                R.string.toast_error_registrar_usuario,
-                                Toast.LENGTH_SHORT
-                        ).show();
-                        return;
-                    }
-
-                    Toast.makeText(this, R.string.toast_usuario_registrado, Toast.LENGTH_SHORT).show();
+                    int mensaje = exitoso
+                            ? R.string.toast_usuario_registrado_firestore
+                            : R.string.toast_usuario_registrado_firestore_pendiente;
+                    Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show();
                     finish();
                 })
         );
+    }
+
+    /**
+     * Intenta eliminar la cuenta Firebase recién creada cuando SQLite no pudo
+     * completar el registro local. Así se reduce la posibilidad de que ambos
+     * sistemas queden desincronizados durante este avance.
+     */
+    private void eliminarCuentaFirebaseTrasFalloLocal() {
+        FirebaseUser usuarioFirebase = firebaseAuth.getCurrentUser();
+
+        if (usuarioFirebase == null) {
+            firebaseAuth.signOut();
+            mostrarErrorRegistroLocal();
+            return;
+        }
+
+        usuarioFirebase.delete().addOnCompleteListener(task -> {
+            firebaseAuth.signOut();
+            mostrarErrorRegistroLocal();
+        });
+    }
+
+    private void mostrarErrorRegistroLocal() {
+        registrando = false;
+        btnCrearCuenta.setEnabled(true);
+
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        Toast.makeText(
+                this,
+                R.string.toast_error_registrar_usuario,
+                Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    private void finalizarRegistroConErrorFirebase(Exception exception) {
+        registrando = false;
+        btnCrearCuenta.setEnabled(true);
+
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        if (exception instanceof FirebaseAuthUserCollisionException) {
+            edtCorreo.setError(getString(R.string.error_correo_registrado_firebase));
+            edtCorreo.requestFocus();
+            return;
+        }
+
+        if (exception instanceof FirebaseAuthWeakPasswordException) {
+            edtPassword.setError(getString(R.string.error_password_firebase));
+            edtPassword.requestFocus();
+            return;
+        }
+
+        if (exception instanceof FirebaseAuthInvalidCredentialsException) {
+            edtCorreo.setError(getString(R.string.error_correo_invalido));
+            edtCorreo.requestFocus();
+            return;
+        }
+
+        int mensaje = exception instanceof FirebaseNetworkException
+                ? R.string.toast_error_conexion_firebase
+                : R.string.toast_error_registro_firebase;
+
+        Toast.makeText(this, mensaje, Toast.LENGTH_SHORT).show();
     }
 
     @Override

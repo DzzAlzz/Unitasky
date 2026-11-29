@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "542440720327",
+    "project_id": "unitasky-4f9986dd",
+    "storage_bucket": "unitasky-4f9986dd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:542440720327:android:745ee4f3f625d8b3dc7be2",
+        "android_client_info": {
+          "package_name": "com.example.unitasky"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAE3QL9x38tZTboaD5y4URjLTEcMahZxnQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

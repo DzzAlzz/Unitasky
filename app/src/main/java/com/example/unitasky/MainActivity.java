@@ -3,6 +3,8 @@ package com.example.unitasky;
 import com.example.unitasky.repository.TareaRepository;
 import com.example.unitasky.util.SessionManager;
 
+import com.google.firebase.auth.FirebaseAuth;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
@@ -34,25 +36,40 @@ public class MainActivity extends Activity {
         // Abrir/migrar SQLite puede requerir trabajo de disco, por eso se hace fuera de la UI.
         boolean haySesion = sessionManager.haySesionIniciada();
         long usuarioId = sessionManager.getUsuarioId();
+        FirebaseAuth firebaseAuth = FirebaseAuth.getInstance();
+        String firebaseUid = firebaseAuth.getCurrentUser() == null
+                ? null
+                : firebaseAuth.getCurrentUser().getUid();
+        boolean haySesionFirebase = firebaseUid != null && !firebaseUid.trim().isEmpty();
 
         tareaRepository.prepararBaseDatosAsync(preparada -> {
-            if (!haySesion || usuarioId <= 0) {
+            if (!haySesion || usuarioId <= 0 || !haySesionFirebase) {
+                // La sesión de UniTasky solo se conserva cuando coinciden la sesión local
+                // y la sesión autenticada por Firebase.
+                if (haySesion && !haySesionFirebase) {
+                    sessionManager.cerrarSesion();
+                } else if (!haySesion && haySesionFirebase) {
+                    firebaseAuth.signOut();
+                }
                 habilitarComenzar();
                 return;
             }
 
-            tareaRepository.obtenerUsuarioPorIdAsync(usuarioId, usuario ->
-                    runOnUiThread(() -> {
+            tareaRepository.obtenerUsuarioPorFirebaseUidAsync(
+                    firebaseUid,
+                    usuario -> runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) {
                             return;
                         }
 
-                        if (usuario != null) {
+                        if (usuario != null && usuario.getId() == usuarioId) {
                             abrirInicio();
                             return;
                         }
 
+                        // Si las sesiones no corresponden al mismo usuario, se fuerza un Login limpio.
                         sessionManager.cerrarSesion();
+                        firebaseAuth.signOut();
                         btnComenzar.setEnabled(true);
                     })
             );
