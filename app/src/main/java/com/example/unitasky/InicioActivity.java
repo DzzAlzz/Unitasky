@@ -4,6 +4,8 @@ import com.example.unitasky.model.Usuario;
 import com.example.unitasky.repository.TareaRepository;
 import com.example.unitasky.util.SessionManager;
 
+import com.google.firebase.auth.FirebaseAuth;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -90,7 +92,15 @@ public class InicioActivity extends Activity {
             return;
         }
 
-        if (!sessionManager.haySesionIniciada()) {
+        FirebaseAuth firebaseAuth = FirebaseAuth.getInstance();
+        String firebaseUid = firebaseAuth.getCurrentUser() == null
+                ? null
+                : firebaseAuth.getCurrentUser().getUid();
+        if (!sessionManager.haySesionIniciada()
+                || firebaseUid == null
+                || firebaseUid.trim().isEmpty()) {
+            sessionManager.cerrarSesion();
+            firebaseAuth.signOut();
             volverAlLogin();
             return;
         }
@@ -98,7 +108,8 @@ public class InicioActivity extends Activity {
         validandoSesion = true;
         long usuarioId = sessionManager.getUsuarioId();
 
-        tareaRepository.obtenerUsuarioPorIdAsync(usuarioId, usuario ->
+        // Verifica que la sesión Firebase y la sesión SQLite correspondan al mismo usuario.
+        tareaRepository.obtenerUsuarioPorFirebaseUidAsync(firebaseUid, usuario ->
                 runOnUiThread(() -> {
                     validandoSesion = false;
 
@@ -106,8 +117,9 @@ public class InicioActivity extends Activity {
                         return;
                     }
 
-                    if (usuario == null) {
+                    if (usuario == null || usuario.getId() != usuarioId) {
                         sessionManager.cerrarSesion();
+                        firebaseAuth.signOut();
                         volverAlLogin();
                         return;
                     }
@@ -255,6 +267,7 @@ public class InicioActivity extends Activity {
                 .setNegativeButton(R.string.cancelar, null)
                 .setPositiveButton(R.string.cerrar_sesion, (dialog, which) -> {
                     sessionManager.cerrarSesion();
+                    FirebaseAuth.getInstance().signOut();
                     volverAlLogin();
                 })
                 .show();

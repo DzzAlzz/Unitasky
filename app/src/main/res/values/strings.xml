@@ -201,6 +201,11 @@
     <string name="error_correo_registrado">Este correo ya está registrado</string>
     <string name="toast_usuario_registrado">Usuario registrado correctamente</string>
     <string name="toast_error_registrar_usuario">No se pudo registrar el usuario</string>
+    <string name="toast_usuario_registrado_firebase">Usuario registrado correctamente</string>
+    <string name="error_correo_registrado_firebase">Este correo ya está registrado en Firebase</string>
+    <string name="error_password_firebase">La contraseña no cumple los requisitos de Firebase</string>
+    <string name="toast_error_conexion_firebase">No se pudo conectar con Firebase. Revisa tu conexión.</string>
+    <string name="toast_error_registro_firebase">No se pudo completar el registro en Firebase</string>
     <string name="sesion_actual">Sesión actual</string>
     <string name="formato_usuario_sesion">Sesión iniciada como: %1$s</string>
     <string name="formato_usuario_sesion_nombre">Hola, %1$s · %2$s</string>
@@ -268,4 +273,13 @@
     <string name="resumen_enfoque_sin_sesiones">Aún no hay sesiones de enfoque.</string>
     <string name="resumen_enfoque_ultima_detalle">%1$s · %2$s</string>
     <string name="resumen_enfoque_nota_avance23">El dashboard resume el tiempo total de enfoque y la última sesión del usuario actual.</string>
+
+    <string name="error_usuario_local_no_encontrado">La cuenta se autenticó, pero no se encontró su perfil local en este dispositivo</string>
+    <string name="error_cuenta_local_sin_firebase">Esta cuenta local todavía no está registrada en Firebase</string>
+    <string name="toast_demasiados_intentos_firebase">Demasiados intentos. Inténtalo nuevamente más tarde.</string>
+    <string name="toast_error_login_firebase">No se pudo completar el inicio de sesión con Firebase</string>
+    <string name="toast_error_vincular_firebase">No se pudo vincular la cuenta con el perfil local</string>
+    <string name="toast_usuario_registrado_firestore">Cuenta creada y perfil en la nube configurado correctamente</string>
+    <string name="toast_usuario_registrado_firestore_pendiente">Cuenta creada correctamente. El perfil en la nube se completará cuando haya conexión.</string>
+    <string name="toast_firestore_no_disponible_login">Sesión iniciada. El perfil en la nube no pudo comprobarse en este momento.</string>
 </resources>

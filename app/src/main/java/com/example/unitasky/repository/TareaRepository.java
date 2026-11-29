@@ -324,12 +324,28 @@ public class TareaRepository {
         return databaseHelper.validarUsuario(correo, password);
     }
 
+    public Usuario obtenerUsuarioPorCorreo(String correo) {
+        return databaseHelper.obtenerUsuarioPorCorreo(correo);
+    }
+
+    public Usuario obtenerUsuarioPorFirebaseUid(String firebaseUid) {
+        return databaseHelper.obtenerUsuarioPorFirebaseUid(firebaseUid);
+    }
+
+    public boolean actualizarFirebaseUid(long usuarioId, String firebaseUid) {
+        return databaseHelper.actualizarFirebaseUid(usuarioId, firebaseUid);
+    }
+
     public boolean existeCorreo(String correo) {
         return databaseHelper.existeCorreo(correo);
     }
 
     public long insertarUsuario(String nombre, String correo, String password) {
         return databaseHelper.insertarUsuario(nombre, correo, password);
+    }
+
+    public long insertarUsuario(String nombre, String correo, String password, String firebaseUid) {
+        return databaseHelper.insertarUsuario(nombre, correo, password, firebaseUid);
     }
 
     /**
@@ -602,6 +618,27 @@ public class TareaRepository {
     }
 
     /**
+     * Obtiene el perfil local asociado al correo ya autenticado por Firebase.
+     *
+     * @param correo correo del usuario.
+     * @param callback receptor del usuario local encontrado.
+     */
+    public void obtenerUsuarioPorCorreoAsync(String correo, ResultadoCallback<Usuario> callback) {
+        ejecutarAsync(() -> obtenerUsuarioPorCorreo(correo), null, callback);
+    }
+
+    /** Busca en segundo plano el perfil local asociado a un UID de Firebase. */
+    public void obtenerUsuarioPorFirebaseUidAsync(String firebaseUid, ResultadoCallback<Usuario> callback) {
+        ejecutarAsync(() -> obtenerUsuarioPorFirebaseUid(firebaseUid), null, callback);
+    }
+
+    /** Vincula en segundo plano un usuario local con su UID de Firebase. */
+    public void actualizarFirebaseUidAsync(long usuarioId, String firebaseUid,
+                                           ResultadoCallback<Boolean> callback) {
+        ejecutarAsync(() -> actualizarFirebaseUid(usuarioId, firebaseUid), false, callback);
+    }
+
+    /**
      * Comprueba un correo en segundo plano.
      *
      * @param correo correo que se desea comprobar.
@@ -622,6 +659,12 @@ public class TareaRepository {
     public void insertarUsuarioAsync(String nombre, String correo, String password,
                                      ResultadoCallback<Long> callback) {
         ejecutarAsync(() -> insertarUsuario(nombre, correo, password), -1L, callback);
+    }
+
+    /** Registra un usuario con su UID Firebase en segundo plano. */
+    public void insertarUsuarioAsync(String nombre, String correo, String password, String firebaseUid,
+                                     ResultadoCallback<Long> callback) {
+        ejecutarAsync(() -> insertarUsuario(nombre, correo, password, firebaseUid), -1L, callback);
     }
 
     /**
