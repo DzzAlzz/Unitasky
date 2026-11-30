@@ -1,10 +1,11 @@
-# UniTasky
+# UniTasky — Avance 48
 
 UniTasky es una aplicación Android que desarrollé para organizar tareas y actividades académicas de una forma simple. La idea es tener en un solo lugar las asignaturas, fechas de entrega, prioridades, estados y sesiones de enfoque.
 
 ## Ficha del proyecto
 
 - **Aplicación:** UniTasky
+- **Entrega:** Avance 48 (cierre académico; pruebas Android/Firebase pendientes de ejecutar)
 - **Alumno:** Denzel Álvarez
 - **Asignatura:** Programación Android
 - **Docente:** Leopoldo Rodríguez
@@ -50,7 +51,7 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 
 ## Firebase Authentication, UID y Cloud Firestore
 
-El Avance 47 conserva Firebase Authentication, el vínculo entre Firebase UID y el usuario local y las sincronizaciones de los avances 44 y 45. SQLite sigue siendo la fuente principal de los datos académicos. Firestore mantiene una copia del perfil, las asignaturas, las tareas y las sesiones de enfoque guardadas de cada usuario.
+El Avance 48 conserva Firebase Authentication, el vínculo entre Firebase UID y el usuario local y las sincronizaciones de los avances 44, 45 y 46. SQLite sigue siendo la fuente principal de los datos académicos. Firestore mantiene una copia del perfil, las asignaturas, las tareas y las sesiones de enfoque guardadas de cada usuario.
 
 ```text
 Firebase Authentication → firebase_uid
@@ -63,7 +64,7 @@ Firebase Authentication → firebase_uid
 
 El perfil conserva `uid`, `nombre`, `correo`, `fecha_creacion` y `ultima_actualizacion`. No se guardan contraseñas, hashes ni tokens en Firestore. Las asignaturas conservan `id`, `nombre` y `usuario_id`. Las tareas contienen `id`, `usuario_id`, `titulo`, `descripcion`, `tipo`, `fecha`, `prioridad`, `estado`, `asignatura_id` y `asignatura_sync_id`. La última referencia identifica el documento de asignatura en Firestore; `asignatura_id` y `usuario_id` son identificadores locales informativos. El propietario remoto se identifica exclusivamente por el UID de la ruta. Los dos campos de asignatura son `null` cuando no existe asociación.
 
-### Avance 45: sincronización de tareas y asignaturas
+### Avances 44 y 45: sincronización de asignaturas y tareas
 
 - `TareaSyncStore` añade `sync_id` estable (32 caracteres hexadecimales) y una cola SQLite persistente. Se mantiene íntegra la cola del Avance 44 (`AsignaturaSyncStore`). Las migraciones incorporan los registros previos a las colas respectivas.
 - Los triggers guardan altas, ediciones, cambios de estado, desvinculaciones y eliminaciones dentro de la transacción SQLite. Cada documento tiene una sola operación local pendiente con su última revisión. Se conserva la eliminación incluso al cerrar la aplicación.
@@ -92,11 +93,20 @@ El perfil conserva `uid`, `nombre`, `correo`, `fecha_creacion` y `ultima_actuali
 - La sincronización es de subida desde una instalación; no promete restauración multidispositivo ni ejecución con la app cerrada. El orden de lotes no implica atomicidad de todas las entidades en el servidor.
 - Ver [auditoría de seguridad](./docs/auditoria_seguridad_avance47.md) y [validación técnica](./docs/validacion_avance47.md).
 
+### Avance 48: cierre académico
+
+Se conserva el código Java, los recursos XML, la base SQLite v8, la configuración Firebase y las dependencias del Avance 47. Este avance consolida la documentación y las reglas acumuladas, sin agregar nuevas funciones. Se revisó la sintaxis Java, recursos, Manifest, estructura de las escrituras y sentencias SQLite de migración/colas. La compilación Android y las pruebas reales de Firebase no pudieron ejecutarse en el entorno de revisión y deben comprobarse antes de la evaluación.
+
+- [Auditoría final](./docs/auditoria_final_avance48.md)
+- [Validación final](./docs/validacion_final_avance48.md)
+- [Checklist de entrega](./docs/CHECKLIST_ENTREGA_FINAL.md)
+- [Guía de demostración](./docs/GUIA_DEMOSTRACION_FIREBASE.md)
+
 ### Configuración y prueba en Firebase
 
 1. Reutilizar el proyecto `unitasky-4f9986dd`, `app/google-services.json`, Firebase Authentication y la base `(default)`. No crear otro proyecto ni otra cuenta.
-2. Abrir [Firestore de UniTasky](https://console.firebase.google.com/project/unitasky-4f9986dd/firestore). En **Reglas**, reemplazar las reglas completas con [firestore_rules_avance47.txt](./docs/firebase/firestore_rules_avance47.txt) y publicar. Las reglas incluyen el perfil y las tres subcolecciones. No es necesario publicar primero las de los avances 44, 45 o 46.
-3. Instalar el Avance 47 sobre el Avance 46 (o 45/44/43) en el mismo emulador y con la misma firma. No desinstalar ni borrar datos. La migración SQLite es automática. Si Android informa una firma incompatible, no desinstalar sin respaldar los datos.
+2. Abrir [Firestore de UniTasky](https://console.firebase.google.com/project/unitasky-4f9986dd/firestore). En **Reglas**, reemplazar las reglas completas con [firestore_rules_final.txt](./docs/firebase/firestore_rules_final.txt) y publicar. Las reglas incluyen el perfil y las tres subcolecciones. No es necesario publicar primero las de los avances 44, 45, 46 o 47.
+3. Instalar el Avance 48 sobre el Avance 47 (o 46/45/44/43) en el mismo emulador y con la misma firma. No desinstalar ni borrar datos. La migración SQLite es automática. Si Android informa una firma incompatible, no desinstalar sin respaldar los datos.
 4. Abrir UniTasky con la sesión existente o iniciar sesión con la misma cuenta. Entrar en Inicio o Mis tareas con conexión a Internet.
 5. Abrir Firebase → Firestore → Datos → `usuarios/{uid}`. Deben aparecer automáticamente las subcolecciones `asignaturas`, `tareas` y `sesiones_enfoque` cuando se confirmen las escrituras de los registros existentes. No crearlas manualmente.
 6. Crear, editar, completar y eliminar una tarea de prueba; verificar los cambios en el mismo documento. Probar también la eliminación de una asignatura de prueba con tareas asociadas, y la reconexión después de editar o eliminar una tarea sin Internet. Consultar [validación del Avance 45](./docs/firebase/validacion_avance45.md).
@@ -110,7 +120,23 @@ Las reglas incluidas no se publican automáticamente. El primer inicio de sesió
 - `compileSdk 35`.
 - `targetSdk 35`.
 - Java 17.
-- Android Studio con soporte para SDK 35.
+- Android Studio con soporte para SDK 35, AGP 8.7.3 y Gradle Wrapper 8.9.
+- Conexión a Internet para descargar dependencias, autenticarse por primera vez y sincronizar con Firebase.
+
+## Estructura del proyecto
+
+```text
+UniTasky_Avance48/
+├── app/                   Código Java, XML, Manifest y configuración Firebase
+├── docs/                  Informe, capturas, diagramas, auditorías y reglas
+├── gradle/wrapper/        Gradle Wrapper 8.9
+├── .gitignore
+├── build.gradle
+├── gradle.properties
+├── gradlew / gradlew.bat
+├── README.md
+└── settings.gradle
+```
 
 ## Instalación y ejecución
 
@@ -141,13 +167,13 @@ La base de datos utiliza `VERSION_BD = 8`. La versión 5 agregó `firebase_uid` 
 
 El proyecto utiliza medidas básicas de seguridad acordes al alcance académico. Las consultas SQLite utilizan parámetros con `selectionArgs` y las inserciones o actualizaciones trabajan con `ContentValues`. Los `Cursor` se cierran después de usarlos.
 
-Las Activities internas se mantienen con `android:exported="false"`, `allowBackup="false"` está configurado en el Manifest y las pantallas de Login y Registro utilizan `FLAG_SECURE`. Las contraseñas se almacenan mediante hash y `SharedPreferences` conserva solamente la información mínima necesaria para la sesión.
+Las Activities internas se mantienen con `android:exported="false"`, `allowBackup="false"` está configurado en el Manifest y las pantallas de Login y Registro utilizan `FLAG_SECURE`. El almacenamiento local conserva el hash SHA-256 heredado sin sal (limitación de seguridad, no recomendado para producción); `SharedPreferences` conserva el estado e ID local de sesión. Firebase Authentication valida la identidad y no se envían hashes ni contraseñas a Firestore.
 
 `FileProvider` no se utiliza porque actualmente UniTasky no usa cámara ni comparte archivos mediante URI.
 
 ## Capturas del funcionamiento
 
-Estas capturas corresponden al funcionamiento real de UniTasky durante las pruebas del proyecto.
+Estas capturas se conservan de los avances anteriores; ilustran el diseño y funcionamiento histórico, no constituyen pruebas nuevas del Avance 48.
 
 ### Pantalla inicial
 
@@ -205,7 +231,7 @@ El siguiente diagrama muestra las principales Activities de UniTasky y cómo se 
 
 ## Modelo Entidad-Relación de SQLite
 
-El modelo representa las tablas `usuarios`, `asignaturas`, `tareas` y `sesiones_enfoque`, junto con las relaciones utilizadas por la aplicación.
+El modelo histórico representa las tablas académicas locales `usuarios`, `asignaturas`, `tareas` y `sesiones_enfoque`. No representa los metadatos de sincronización agregados posteriormente ni las subcolecciones Firestore.
 
 ![Modelo Entidad-Relación de UniTasky](<./docs/diagramas/Diagrama Modelo Entidad-Relación Unitasky.png>)
 

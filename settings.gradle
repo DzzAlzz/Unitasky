@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "UniTasky_Avance47"
+rootProject.name = "UniTasky_Avance48"
 include ':app'
