@@ -73,7 +73,7 @@ public final class AsignaturaSyncStore {
     }
 
     /** Solo selecciona operaciones del usuario local vinculado al UID autenticado. */
-    public static List<Pendiente> obtenerPendientes(SQLiteDatabase db, long usuarioId, String uid) {
+    public static List<Pendiente> obtenerPendientes(SQLiteDatabase db, long usuarioId, String uid, boolean eliminadas) {
         List<Pendiente> pendientes = new ArrayList<>();
         if (usuarioId <= 0 || uid == null || uid.isEmpty()) {
             return pendientes;
@@ -81,9 +81,9 @@ public final class AsignaturaSyncStore {
         try (Cursor cursor = db.rawQuery("SELECT p.sync_id,p.id,p.usuario_id,p.nombre,"
                 + "p.eliminada,p.revision FROM asignaturas_sync_pendiente p "
                 + "JOIN usuarios u ON u.id = p.usuario_id "
-                + "WHERE p.usuario_id = ? AND u.firebase_uid = ? "
+                + "WHERE p.usuario_id = ? AND u.firebase_uid = ? AND p.eliminada = ? "
                 + "ORDER BY p.id LIMIT " + LIMITE_LOTE,
-                new String[]{String.valueOf(usuarioId), uid})) {
+                new String[]{String.valueOf(usuarioId), uid, eliminadas ? "1" : "0"})) {
             while (cursor.moveToNext()) {
                 pendientes.add(new Pendiente(cursor));
             }

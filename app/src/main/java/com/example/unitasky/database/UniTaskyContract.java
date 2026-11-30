@@ -47,6 +47,7 @@ public final class UniTaskyContract {
         public static final String COLUMN_FECHA = "fecha";
         public static final String COLUMN_PRIORIDAD = "prioridad";
         public static final String COLUMN_ESTADO = "estado";
+        public static final String COLUMN_SYNC_ID = "sync_id";
         public static final String COLUMN_ASIGNATURA_ID = "asignatura_id";
         public static final String COLUMN_USUARIO_ID = "usuario_id";
     }

@@ -1,11 +1,13 @@
 package com.example.unitasky.util;
 
 import android.content.Context;
+import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
 import com.example.unitasky.database.AsignaturaSyncStore;
 import com.example.unitasky.database.AsignaturaSyncStore.Pendiente;
 import com.example.unitasky.database.DatabaseHelper;
+import com.example.unitasky.database.TareaSyncStore;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.CollectionReference;
@@ -13,6 +15,7 @@ import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.WriteBatch;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -28,7 +31,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class AsignaturaFirestoreHelper {
 
-    private static final String TAG = "AsignaturaSync";
+    private static final String TAG = "AcademicoSync";
     private static AsignaturaFirestoreHelper instancia;
     private final DatabaseHelper databaseHelper;
     private final SessionManager sessionManager;
@@ -73,15 +76,27 @@ public final class AsignaturaFirestoreHelper {
         }
 
         try {
-            List<Pendiente> lote = AsignaturaSyncStore.obtenerPendientes(
-                    databaseHelper.getReadableDatabase(), usuarioId, uid);
-            if (lote.isEmpty() || !mismaSesion(uid, usuarioId)) {
-                return;
-            }
-
+            // Selección consistente: primero crear/editar asignaturas, luego tareas y
+            // finalmente eliminar asignaturas. Así no se borra un padre con tareas aún vinculadas.
+            SQLiteDatabase db = databaseHelper.getWritableDatabase();
+            List<Pendiente> asignaturas;
+            List<TareaSyncStore.Pendiente> tareas;
+            db.beginTransaction();
+            try {
+                asignaturas = AsignaturaSyncStore.obtenerPendientes(db, usuarioId, uid, false);
+                tareas = asignaturas.isEmpty() ? TareaSyncStore.obtenerPendientes(db, usuarioId, uid)
+                        : Collections.emptyList();
+                if (asignaturas.isEmpty() && tareas.isEmpty()) {
+                    asignaturas = AsignaturaSyncStore.obtenerPendientes(db, usuarioId, uid, true);
+                }
+                db.setTransactionSuccessful();
+            } finally { db.endTransaction(); }
+            if ((asignaturas.isEmpty() && tareas.isEmpty()) || !mismaSesion(uid, usuarioId)) return;
+            final List<Pendiente> lote = asignaturas;
+            final List<TareaSyncStore.Pendiente> loteTareas = tareas;
             FirebaseFirestore firestore = FirebaseFirestore.getInstance();
-            CollectionReference coleccion = firestore.collection("usuarios")
-                    .document(uid).collection("asignaturas");
+            DocumentReference perfil = firestore.collection("usuarios").document(uid);
+            CollectionReference coleccion = perfil.collection("asignaturas");
             WriteBatch batch = firestore.batch();
             for (Pendiente pendiente : lote) {
                 DocumentReference documento = coleccion.document(pendiente.syncId);
@@ -95,6 +110,7 @@ public final class AsignaturaFirestoreHelper {
                     batch.set(documento, datos);
                 }
             }
+            TareaFirestoreHelper.agregarAlLote(batch, perfil.collection("tareas"), loteTareas);
 
             if (!mismaSesion(uid, usuarioId)) {
                 return;
@@ -106,7 +122,8 @@ public final class AsignaturaFirestoreHelper {
                 enCurso.remove(uid);
                 if (resultado.isSuccessful()) {
                     try {
-                        AsignaturaSyncStore.confirmar(databaseHelper.getWritableDatabase(), lote);
+                        if (!lote.isEmpty()) AsignaturaSyncStore.confirmar(databaseHelper.getWritableDatabase(), lote);
+                        if (!loteTareas.isEmpty()) TareaSyncStore.confirmar(databaseHelper.getWritableDatabase(), loteTareas);
                         // Si hubo cambios durante la subida, sus revisiones siguen en la cola.
                         if (mismaSesion(uid, usuarioId)) {
                             sincronizarSesionActual();
@@ -116,13 +133,13 @@ public final class AsignaturaFirestoreHelper {
                         programarReintento(uid, usuarioId);
                     }
                 } else {
-                    Log.w(TAG, "Sincronización de asignaturas pendiente; se reintentará.");
+                    Log.w(TAG, "Sincronización académica pendiente; se reintentará.");
                     programarReintento(uid, usuarioId);
                 }
             });
         } catch (RuntimeException e) {
             enCurso.remove(uid);
-            Log.w(TAG, "No se pudo iniciar la sincronización de asignaturas.");
+            Log.w(TAG, "No se pudo iniciar la sincronización académica.");
             programarReintento(uid, usuarioId);
         }
     }

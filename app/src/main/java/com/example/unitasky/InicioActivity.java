@@ -126,7 +126,7 @@ public class InicioActivity extends Activity {
 
                     mostrarUsuarioActual(usuario);
                     cargarResumen();
-                    tareaRepository.sincronizarAsignaturas();
+                    tareaRepository.sincronizarDatosAcademicos();
                 })
         );
     }

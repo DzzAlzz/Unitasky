@@ -30,7 +30,7 @@ public class TareaRepository {
 
     private final DatabaseHelper databaseHelper;
     private final Context appContext;
-    private final long usuarioAsignaturasId;
+    private final long usuarioPantallaId;
     private final SessionManager sessionManager;
     private final ExecutorService executorService;
     private volatile boolean cerrado = false;
@@ -58,7 +58,7 @@ public class TareaRepository {
         appContext = context.getApplicationContext();
         databaseHelper = new DatabaseHelper(appContext);
         sessionManager = new SessionManager(appContext);
-        usuarioAsignaturasId = sessionManager.getUsuarioId();
+        usuarioPantallaId = sessionManager.getUsuarioId();
         executorService = Executors.newSingleThreadExecutor();
     }
 
@@ -85,11 +85,14 @@ public class TareaRepository {
      * @return true si SQLite generó un ID válido.
      */
     public boolean agregarTarea(Tarea tarea) {
-        long idGenerado = databaseHelper.insertarTarea(tarea, getUsuarioId());
+        long usuarioId = usuarioAcademicoValido();
+        if (usuarioId <= 0) return false;
+        long idGenerado = databaseHelper.insertarTarea(tarea, usuarioId);
         if (idGenerado == -1) {
             return false;
         }
         tarea.setId(idGenerado);
+        sincronizarDatosAcademicos();
         return true;
     }
 
@@ -168,7 +171,9 @@ public class TareaRepository {
     public boolean actualizarTarea(long id, String titulo, String descripcion,
                                    String tipo, String fecha, String prioridad,
                                    long asignaturaId) {
-        return databaseHelper.actualizarTarea(
+        long usuarioId = usuarioAcademicoValido();
+        if (usuarioId <= 0) return false;
+        boolean actualizado = databaseHelper.actualizarTarea(
                 id,
                 titulo,
                 descripcion,
@@ -176,12 +181,17 @@ public class TareaRepository {
                 fecha,
                 prioridad,
                 asignaturaId,
-                getUsuarioId()
+                usuarioId
         );
+        if (actualizado) sincronizarDatosAcademicos();
+        return actualizado;
     }
 
     public boolean eliminarTarea(long id) {
-        return databaseHelper.eliminarTarea(id, getUsuarioId());
+        long usuarioId = usuarioAcademicoValido();
+        boolean eliminada = usuarioId > 0 && databaseHelper.eliminarTarea(id, usuarioId);
+        if (eliminada) sincronizarDatosAcademicos();
+        return eliminada;
     }
 
     /**
@@ -255,40 +265,43 @@ public class TareaRepository {
     }
 
     public boolean marcarComoCompletada(Tarea tarea, String estadoCompletada) {
+        long usuarioId = usuarioAcademicoValido();
+        if (usuarioId <= 0) return false;
         boolean actualizado = databaseHelper.actualizarEstado(
                 tarea.getId(),
                 estadoCompletada,
-                getUsuarioId()
+                usuarioId
         );
         if (actualizado) {
             tarea.setEstado(estadoCompletada);
+            sincronizarDatosAcademicos();
         }
         return actualizado;
     }
 
     /** Valida la cuenta de la pantalla, sin requerir una conexión de red activa. */
-    private long usuarioAsignaturasValido() {
+    private long usuarioAcademicoValido() {
         FirebaseUser firebase = FirebaseAuth.getInstance().getCurrentUser();
-        if (firebase == null || usuarioAsignaturasId <= 0
+        if (firebase == null || usuarioPantallaId <= 0
                 || !sessionManager.haySesionIniciada()
-                || getUsuarioId() != usuarioAsignaturasId) {
+                || getUsuarioId() != usuarioPantallaId) {
             return 0;
         }
         Usuario usuario = databaseHelper.obtenerUsuarioPorFirebaseUid(firebase.getUid());
-        return usuario != null && usuario.getId() == usuarioAsignaturasId ? usuarioAsignaturasId : 0;
+        return usuario != null && usuario.getId() == usuarioPantallaId ? usuarioPantallaId : 0;
     }
 
     /** Solicita subir la cola, sin convertir un fallo de nube en un fallo del CRUD local. */
-    public void sincronizarAsignaturas() {
+    public void sincronizarDatosAcademicos() {
         try {
             AsignaturaFirestoreHelper.obtener(appContext).sincronizar();
         } catch (RuntimeException e) {
-            Log.w(TAG, "La sincronización de asignaturas sigue pendiente.");
+            Log.w(TAG, "La sincronización académica sigue pendiente.");
         }
     }
 
     public boolean agregarAsignatura(Asignatura asignatura) {
-        long usuarioId = usuarioAsignaturasValido();
+        long usuarioId = usuarioAcademicoValido();
         if (usuarioId <= 0) {
             return false;
         }
@@ -297,7 +310,7 @@ public class TareaRepository {
             return false;
         }
         asignatura.setId(idGenerado);
-        sincronizarAsignaturas();
+        sincronizarDatosAcademicos();
         return true;
     }
 
@@ -310,19 +323,19 @@ public class TareaRepository {
     }
 
     public boolean actualizarAsignatura(long id, String nombre) {
-        long usuarioId = usuarioAsignaturasValido();
+        long usuarioId = usuarioAcademicoValido();
         boolean actualizada = usuarioId > 0 && databaseHelper.actualizarAsignatura(id, nombre, usuarioId);
         if (actualizada) {
-            sincronizarAsignaturas();
+            sincronizarDatosAcademicos();
         }
         return actualizada;
     }
 
     public boolean eliminarAsignatura(long id) {
-        long usuarioId = usuarioAsignaturasValido();
+        long usuarioId = usuarioAcademicoValido();
         boolean eliminada = usuarioId > 0 && databaseHelper.eliminarAsignatura(id, usuarioId);
         if (eliminada) {
-            sincronizarAsignaturas();
+            sincronizarDatosAcademicos();
         }
         return eliminada;
     }
