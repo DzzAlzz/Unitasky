@@ -14,6 +14,7 @@ import com.example.unitasky.util.PasswordUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Administra la base de datos SQLite de UniTasky.
@@ -22,7 +23,7 @@ import java.util.List;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "unitasky.db";
-    private static final int VERSION_BD = 5;
+    private static final int VERSION_BD = 8;
 
     // Los nombres de tablas y columnas provienen de la Contract Class.
     private static final String TABLA_USUARIOS = UniTaskyContract.UsuarioEntry.TABLE_NAME;
@@ -87,6 +88,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         crearTablaAsignaturas(db);
         crearTablaTareas(db);
         crearTablaSesionesEnfoque(db);
+        AsignaturaSyncStore.preparar(db);
+        TareaSyncStore.preparar(db);
+        SesionEnfoqueSyncStore.preparar(db);
 
         // En una instalación nueva todavía no hay datos antiguos que migrar.
         // El ID se obtiene aquí para garantizar que el usuario inicial exista desde el comienzo.
@@ -212,6 +216,17 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 db.execSQL("ALTER TABLE " + TABLA_USUARIOS +
                         " ADD COLUMN " + COL_USUARIO_FIREBASE_UID + " TEXT");
             }
+        }
+
+        if (oldVersion < 6) {
+            // Avance 44: conserva las filas e IDs originales y prepara la cola local.
+            AsignaturaSyncStore.preparar(db);
+        }
+        if (oldVersion < 7) {
+            TareaSyncStore.preparar(db);
+        }
+        if (oldVersion < 8) {
+            SesionEnfoqueSyncStore.preparar(db);
         }
     }
 
@@ -514,6 +529,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         ContentValues valores = new ContentValues();
         valores.put(COL_ASIGNATURA_NOMBRE, asignatura.getNombre().trim());
         valores.put(COL_ASIGNATURA_USUARIO_ID, usuarioId);
+        valores.put(UniTaskyContract.AsignaturaEntry.COLUMN_SYNC_ID,
+                UUID.randomUUID().toString().replace("-", ""));
         return db.insert(TABLA_ASIGNATURAS, null, valores);
     }
 
@@ -707,21 +724,29 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             return -1;
         }
         SQLiteDatabase db = getWritableDatabase();
-        ContentValues valores = new ContentValues();
-        valores.put(COL_TITULO, tarea.getTitulo());
-        valores.put(COL_DESCRIPCION, tarea.getDescripcion());
-        valores.put(COL_TIPO, tarea.getTipo());
-        valores.put(COL_FECHA, tarea.getFecha());
-        valores.put(COL_PRIORIDAD, tarea.getPrioridad());
-        valores.put(COL_ESTADO, tarea.getEstado());
-        valores.put(COL_TAREA_USUARIO_ID, usuarioId);
+        db.beginTransaction();
+        try {
+            ContentValues valores = new ContentValues();
+            valores.put(COL_TITULO, tarea.getTitulo());
+            valores.put(COL_DESCRIPCION, tarea.getDescripcion());
+            valores.put(COL_TIPO, tarea.getTipo());
+            valores.put(COL_FECHA, tarea.getFecha());
+            valores.put(COL_PRIORIDAD, tarea.getPrioridad());
+            valores.put(COL_ESTADO, tarea.getEstado());
+            valores.put(COL_TAREA_USUARIO_ID, usuarioId);
+            valores.put(UniTaskyContract.TareaEntry.COLUMN_SYNC_ID, UUID.randomUUID().toString().replace("-", ""));
 
-        long asignaturaId = tarea.getAsignaturaId();
-        if (!asignaturaPerteneceUsuario(db, asignaturaId, usuarioId)) {
-            asignaturaId = 0;
+            long asignaturaId = tarea.getAsignaturaId();
+            if (!asignaturaPerteneceUsuario(db, asignaturaId, usuarioId)) {
+                asignaturaId = 0;
+            }
+            agregarAsignaturaAValores(valores, asignaturaId);
+            long resultado = db.insert(TABLA_TAREAS, null, valores);
+            if (resultado != -1) db.setTransactionSuccessful();
+            return resultado;
+        } finally {
+            db.endTransaction();
         }
-        agregarAsignaturaAValores(valores, asignaturaId);
-        return db.insert(TABLA_TAREAS, null, valores);
     }
 
     /**
@@ -956,26 +981,32 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             return false;
         }
         SQLiteDatabase db = getWritableDatabase();
-        ContentValues valores = new ContentValues();
-        valores.put(COL_TITULO, titulo);
-        valores.put(COL_DESCRIPCION, descripcion);
-        valores.put(COL_TIPO, tipo);
-        valores.put(COL_FECHA, fecha);
-        valores.put(COL_PRIORIDAD, prioridad);
+        db.beginTransaction();
+        try {
+            ContentValues valores = new ContentValues();
+            valores.put(COL_TITULO, titulo);
+            valores.put(COL_DESCRIPCION, descripcion);
+            valores.put(COL_TIPO, tipo);
+            valores.put(COL_FECHA, fecha);
+            valores.put(COL_PRIORIDAD, prioridad);
 
-        long asignaturaValidaId = asignaturaId;
-        if (!asignaturaPerteneceUsuario(db, asignaturaValidaId, usuarioId)) {
-            asignaturaValidaId = 0;
+            long asignaturaValidaId = asignaturaId;
+            if (!asignaturaPerteneceUsuario(db, asignaturaValidaId, usuarioId)) {
+                asignaturaValidaId = 0;
+            }
+            agregarAsignaturaAValores(valores, asignaturaValidaId);
+
+            int filasActualizadas = db.update(
+                    TABLA_TAREAS,
+                    valores,
+                    COL_TAREA_PK + " = ? AND " + COL_TAREA_USUARIO_ID + " = ?",
+                    new String[]{String.valueOf(id), String.valueOf(usuarioId)}
+            );
+            if (filasActualizadas > 0) db.setTransactionSuccessful();
+            return filasActualizadas > 0;
+        } finally {
+            db.endTransaction();
         }
-        agregarAsignaturaAValores(valores, asignaturaValidaId);
-
-        int filasActualizadas = db.update(
-                TABLA_TAREAS,
-                valores,
-                COL_TAREA_PK + " = ? AND " + COL_TAREA_USUARIO_ID + " = ?",
-                new String[]{String.valueOf(id), String.valueOf(usuarioId)}
-        );
-        return filasActualizadas > 0;
     }
 
     /**
@@ -1029,19 +1060,35 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      * @param tareaId identificador de la tarea.
      * @param fecha fecha y hora registrada para la sesión.
      * @param duracionSegundos duración de la sesión en segundos.
+     * @param usuarioId propietario local de la tarea.
      * @return ID de la sesión creada o -1 si los datos no son válidos.
      */
-    public long insertarSesionEnfoque(long tareaId, String fecha, int duracionSegundos) {
-        if (tareaId <= 0 || fecha == null || fecha.trim().isEmpty() || duracionSegundos <= 0) {
+    public long insertarSesionEnfoque(long tareaId, String fecha, int duracionSegundos, long usuarioId) {
+        if (tareaId <= 0 || usuarioId <= 0 || fecha == null || fecha.trim().isEmpty() || duracionSegundos <= 0) {
             return -1;
         }
 
         SQLiteDatabase db = getWritableDatabase();
-        ContentValues valores = new ContentValues();
-        valores.put(COL_SESION_TAREA_ID, tareaId);
-        valores.put(COL_SESION_FECHA, fecha.trim());
-        valores.put(COL_SESION_DURACION_SEGUNDOS, duracionSegundos);
-        return db.insert(TABLA_SESIONES_ENFOQUE, null, valores);
+        db.beginTransaction();
+        try {
+            // Comprueba la propiedad dentro de la transacción: la tarea no puede
+            // desaparecer entre la validación y el registro de la sesión.
+            try (Cursor cursor = db.rawQuery("SELECT sync_id FROM tareas WHERE id=? AND usuario_id=?",
+                    new String[]{String.valueOf(tareaId), String.valueOf(usuarioId)})) {
+                if (!cursor.moveToFirst() || cursor.isNull(0)) return -1;
+            }
+            ContentValues valores = new ContentValues();
+            valores.put(COL_SESION_TAREA_ID, tareaId);
+            valores.put(COL_SESION_FECHA, fecha.trim());
+            valores.put(COL_SESION_DURACION_SEGUNDOS, duracionSegundos);
+            valores.put(UniTaskyContract.SesionEnfoqueEntry.COLUMN_SYNC_ID,
+                    UUID.randomUUID().toString().replace("-", ""));
+            long id = db.insert(TABLA_SESIONES_ENFOQUE, null, valores);
+            if (id != -1) db.setTransactionSuccessful();
+            return id;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     /**
