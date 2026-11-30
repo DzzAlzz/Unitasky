@@ -14,6 +14,7 @@ import com.example.unitasky.util.PasswordUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Administra la base de datos SQLite de UniTasky.
@@ -22,7 +23,7 @@ import java.util.List;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "unitasky.db";
-    private static final int VERSION_BD = 5;
+    private static final int VERSION_BD = 6;
 
     // Los nombres de tablas y columnas provienen de la Contract Class.
     private static final String TABLA_USUARIOS = UniTaskyContract.UsuarioEntry.TABLE_NAME;
@@ -87,6 +88,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         crearTablaAsignaturas(db);
         crearTablaTareas(db);
         crearTablaSesionesEnfoque(db);
+        AsignaturaSyncStore.preparar(db);
 
         // En una instalación nueva todavía no hay datos antiguos que migrar.
         // El ID se obtiene aquí para garantizar que el usuario inicial exista desde el comienzo.
@@ -212,6 +214,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 db.execSQL("ALTER TABLE " + TABLA_USUARIOS +
                         " ADD COLUMN " + COL_USUARIO_FIREBASE_UID + " TEXT");
             }
+        }
+
+        if (oldVersion < 6) {
+            // Avance 44: conserva las filas e IDs originales y prepara la cola local.
+            AsignaturaSyncStore.preparar(db);
         }
     }
 
@@ -514,6 +521,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         ContentValues valores = new ContentValues();
         valores.put(COL_ASIGNATURA_NOMBRE, asignatura.getNombre().trim());
         valores.put(COL_ASIGNATURA_USUARIO_ID, usuarioId);
+        valores.put(UniTaskyContract.AsignaturaEntry.COLUMN_SYNC_ID,
+                UUID.randomUUID().toString().replace("-", ""));
         return db.insert(TABLA_ASIGNATURAS, null, valores);
     }
 

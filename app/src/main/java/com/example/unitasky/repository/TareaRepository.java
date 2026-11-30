@@ -9,6 +9,9 @@ import com.example.unitasky.model.SesionEnfoque;
 import com.example.unitasky.model.Tarea;
 import com.example.unitasky.model.Usuario;
 import com.example.unitasky.util.SessionManager;
+import com.example.unitasky.util.AsignaturaFirestoreHelper;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +29,8 @@ public class TareaRepository {
     private static final String TAG = "TareaRepository";
 
     private final DatabaseHelper databaseHelper;
+    private final Context appContext;
+    private final long usuarioAsignaturasId;
     private final SessionManager sessionManager;
     private final ExecutorService executorService;
     private volatile boolean cerrado = false;
@@ -50,9 +55,10 @@ public class TareaRepository {
      * @param context contexto desde el que se accede a base de datos y sesión.
      */
     public TareaRepository(Context context) {
-        Context appContext = context.getApplicationContext();
+        appContext = context.getApplicationContext();
         databaseHelper = new DatabaseHelper(appContext);
         sessionManager = new SessionManager(appContext);
+        usuarioAsignaturasId = sessionManager.getUsuarioId();
         executorService = Executors.newSingleThreadExecutor();
     }
 
@@ -260,12 +266,38 @@ public class TareaRepository {
         return actualizado;
     }
 
+    /** Valida la cuenta de la pantalla, sin requerir una conexión de red activa. */
+    private long usuarioAsignaturasValido() {
+        FirebaseUser firebase = FirebaseAuth.getInstance().getCurrentUser();
+        if (firebase == null || usuarioAsignaturasId <= 0
+                || !sessionManager.haySesionIniciada()
+                || getUsuarioId() != usuarioAsignaturasId) {
+            return 0;
+        }
+        Usuario usuario = databaseHelper.obtenerUsuarioPorFirebaseUid(firebase.getUid());
+        return usuario != null && usuario.getId() == usuarioAsignaturasId ? usuarioAsignaturasId : 0;
+    }
+
+    /** Solicita subir la cola, sin convertir un fallo de nube en un fallo del CRUD local. */
+    public void sincronizarAsignaturas() {
+        try {
+            AsignaturaFirestoreHelper.obtener(appContext).sincronizar();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "La sincronización de asignaturas sigue pendiente.");
+        }
+    }
+
     public boolean agregarAsignatura(Asignatura asignatura) {
-        long idGenerado = databaseHelper.insertarAsignatura(asignatura, getUsuarioId());
+        long usuarioId = usuarioAsignaturasValido();
+        if (usuarioId <= 0) {
+            return false;
+        }
+        long idGenerado = databaseHelper.insertarAsignatura(asignatura, usuarioId);
         if (idGenerado == -1) {
             return false;
         }
         asignatura.setId(idGenerado);
+        sincronizarAsignaturas();
         return true;
     }
 
@@ -278,11 +310,21 @@ public class TareaRepository {
     }
 
     public boolean actualizarAsignatura(long id, String nombre) {
-        return databaseHelper.actualizarAsignatura(id, nombre, getUsuarioId());
+        long usuarioId = usuarioAsignaturasValido();
+        boolean actualizada = usuarioId > 0 && databaseHelper.actualizarAsignatura(id, nombre, usuarioId);
+        if (actualizada) {
+            sincronizarAsignaturas();
+        }
+        return actualizada;
     }
 
     public boolean eliminarAsignatura(long id) {
-        return databaseHelper.eliminarAsignatura(id, getUsuarioId());
+        long usuarioId = usuarioAsignaturasValido();
+        boolean eliminada = usuarioId > 0 && databaseHelper.eliminarAsignatura(id, usuarioId);
+        if (eliminada) {
+            sincronizarAsignaturas();
+        }
+        return eliminada;
     }
 
     /**

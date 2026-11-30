@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /usuarios/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow create, update: if request.auth != null
+                            && request.auth.uid == uid
+                            && request.resource.data.uid == uid;
+
+      allow delete: if false;
+
+      match /asignaturas/{asignaturaId} {
+        function esPropietario() {
+          return request.auth != null && request.auth.uid == uid;
+        }
+
+        function datosValidos() {
+          return request.resource.data.keys().hasOnly(['id', 'nombre', 'usuario_id'])
+              && request.resource.data.id is int && request.resource.data.id > 0
+              && request.resource.data.nombre is string && request.resource.data.nombre.size() > 0
+              && request.resource.data.usuario_id is int && request.resource.data.usuario_id > 0;
+        }
+
+        allow read, delete: if esPropietario();
+        allow create, update: if esPropietario() && datosValidos();
+      }
+    }
+  }
+}

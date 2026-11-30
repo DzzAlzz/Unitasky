@@ -9,7 +9,7 @@ UniTasky es una aplicación Android que desarrollé para organizar tareas y acti
 - **Asignatura:** Programación Android
 - **Docente:** Leopoldo Rodríguez
 - **Desarrollo:** Android nativo con Java y XML
-- **Persistencia:** SQLite local + perfil básico en Cloud Firestore
+- **Persistencia:** SQLite local + perfil y asignaturas en Cloud Firestore
 - **Versión mínima:** Android 10 (`minSdk 29`)
 
 ## ¿Qué problema resuelve?
@@ -23,7 +23,7 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - Dashboard con resumen académico.
 - Crear, editar, eliminar y completar tareas.
 - Búsqueda, filtros y orden de tareas.
-- Gestión de asignaturas.
+- Gestión de asignaturas con subida de altas, ediciones y eliminaciones a Cloud Firestore.
 - Vista de próximas entregas.
 - Modo Enfoque asociado a una tarea.
 - Historial de sesiones de enfoque.
@@ -39,7 +39,7 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - SQLiteOpenHelper
 - Firebase Authentication
 - Firebase UID
-- Cloud Firestore (perfil básico)
+- Cloud Firestore (perfil básico y asignaturas)
 - RecyclerView
 - CardView
 - ConstraintLayout
@@ -48,11 +48,9 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 - Sensor de proximidad
 
 
-## Firebase Authentication, UID y perfil básico en Cloud Firestore
+## Firebase Authentication, UID y Cloud Firestore
 
-En la versión definitiva del Avance 43, UniTasky mantiene estabilizada la integración iniciada previamente: Firebase Authentication para Registro y Login, `firebase_uid` como vínculo estable con el usuario local y Cloud Firestore únicamente para el perfil básico. SQLite continúa siendo el sistema principal para tareas, asignaturas y sesiones de enfoque.
-
-El esquema actual es:
+El Avance 44 conserva el registro, inicio de sesión, recuperación de contraseña y vínculo entre Firebase UID y usuario local del Avance 43. SQLite sigue siendo la fuente principal de los datos académicos. Firestore almacena el perfil básico y una copia de las asignaturas de cada usuario.
 
 ```text
 Firebase Authentication
@@ -60,35 +58,32 @@ Firebase Authentication
 firebase_uid
         ├── SQLite → usuario_id local → tareas / asignaturas / sesiones
         └── Firestore → usuarios/{firebase_uid} → perfil básico
+                                └── asignaturas/{asignatura_id}
 ```
 
-El documento `usuarios/{firebase_uid}` almacena solamente `uid`, `nombre`, `correo`, `fecha_creacion` y `ultima_actualizacion`. No se guardan contraseñas, hashes, tokens ni el `usuario_id` local. Las fechas se generan mediante timestamp del servidor de Firestore.
+El documento de perfil conserva `uid`, `nombre`, `correo`, `fecha_creacion` y `ultima_actualizacion`. No se guardan contraseñas, hashes ni tokens en Firestore. Cada documento de asignatura contiene los campos reales de SQLite: `id`, `nombre` y `usuario_id`. El ID del documento es un identificador estable `sync_id` (32 caracteres hexadecimales) generado una vez por registro. Se conserva al editar y evita que los IDs numéricos locales de distintos dispositivos sobrescriban otras asignaturas. El `usuario_id` de la asignatura es informativo; el propietario en la nube lo determina exclusivamente el UID de la ruta.
 
-Los usuarios nuevos intentan crear su perfil Firestore después de quedar registrados correctamente en Firebase Authentication y SQLite. Si Firestore presenta un fallo temporal, la cuenta válida no se elimina y el perfil puede completarse durante un Login posterior. Los usuarios de avances anteriores también pueden crear automáticamente su documento `usuarios/{uid}` al iniciar sesión si todavía no existe.
+### Avance 44: sincronización de asignaturas
 
-Las reglas sugeridas para este avance están en:
+- `AsignaturaSyncStore` prepara una cola SQLite persistente y guarda los cambios de cada asignatura mediante triggers en la misma transacción que el CRUD local.
+- `AsignaturaFirestoreHelper` envía lotes de hasta 50 operaciones mediante las API asíncronas de Firestore, sin esperar en la interfaz. Las consultas y confirmaciones SQLite se ejecutan en un `ScheduledExecutorService` de la aplicación; el repositorio conserva su `ExecutorService` original.
+- La primera migración incorpora las asignaturas existentes a la cola. Al entrar a Inicio o Mis asignaturas, y después de registrar, editar o eliminar una asignatura, se solicita la sincronización.
+- La cola contiene la última operación por documento, incluyendo las eliminaciones. Solo se borra una operación tras confirmación de Firestore y si su revisión todavía coincide; una edición o eliminación posterior permanece pendiente.
+- Sin Internet, SQLite sigue funcionando con una sesión previamente autenticada. Los mensajes de CRUD confirman únicamente el guardado local. Firestore reintenta las escrituras pendientes cuando recupera la conexión; ante un error devuelto por Firebase se programa un reintento de 30 segundos mientras la sesión correspondiente siga activa. Volver a Inicio o Mis asignaturas también permite reintentar.
+- Cada lote comprueba la asociación entre el usuario local y el UID de Firebase. Las reglas de la nube impiden que un usuario acceda a los documentos de otro.
+- La sincronización es unidireccional (SQLite → Firestore). No descarga ni restaura registros desde otro dispositivo, no combina copias independientes y no continúa necesariamente si se fuerza el cierre de la app. No se borran los datos de SQLite cuando falla Firebase.
+- Las tareas y sesiones de enfoque siguen exclusivamente en SQLite. Al eliminar una asignatura, las tareas que estaban asociadas quedan sin asignatura, como en el Avance 43.
 
-```text
-docs/firebase/firestore_rules_avance41.txt
-```
+### Configuración y prueba en Firebase
 
-y restringen el acceso para que cada usuario autenticado trabaje únicamente con su propio documento. Antes de probar esta función se debe crear manualmente Cloud Firestore desde Firebase Console y copiar estas reglas en la pestaña **Rules**. En esta versión definitiva del Avance 43 no existe sincronización de tareas, asignaturas ni sesiones de enfoque con Firestore.
+1. Reutilizar el proyecto `unitasky-4f9986dd`, el archivo `app/google-services.json`, Firebase Authentication y la base `(default)` que ya están configurados. No crear otro proyecto ni otra cuenta.
+2. Abrir [Firestore de UniTasky](https://console.firebase.google.com/project/unitasky-4f9986dd/firestore). En **Reglas**, reemplazar las reglas por el contenido completo de [firestore_rules_avance44.txt](./docs/firebase/firestore_rules_avance44.txt) y publicar. Se conservan los permisos del perfil y se habilita el CRUD de asignaturas exclusivamente para su propietario.
+3. Instalar el Avance 44 sobre el Avance 43 en el mismo emulador y con la misma firma de instalación. No desinstalar ni borrar los datos. La migración de SQLite es automática. Si Android informa una firma incompatible, no desinstalar sin respaldar los datos locales.
+4. Abrir UniTasky con la sesión existente o iniciar sesión con la misma cuenta. Entrar a Mis asignaturas; esperar a que haya conexión y se confirme la subida.
+5. En Firebase → Firestore → Datos, abrir `usuarios/{uid}/asignaturas`. Las asignaturas ya registradas deberían aparecer con sus campos, sin crear documentos manualmente.
+6. Registrar una asignatura de prueba, editar su nombre y eliminarla. Verificar que se crea un único documento, que se modifica el mismo ID y que desaparece al eliminar. Comprobar también las operaciones sin conexión (ver [pruebas del Avance 44](./docs/firebase/validacion_avance44.md)).
 
-
-## Estado definitivo - Avance 43
-
-El Avance 43 no agrega nuevas funciones ni tecnologías. Corresponde al cierre definitivo y preparación de entrega, conservando el código funcional estabilizado en el Avance 42. Al abrir la aplicación, la sesión solo se conserva cuando existe tanto una sesión local válida como un usuario autenticado en Firebase; si ambas no coinciden, UniTasky vuelve al Login sin borrar los datos académicos locales.
-
-La distribución final de responsabilidades es:
-
-```text
-Firebase Authentication → autenticación
-Firebase UID            → vínculo estable del usuario
-Cloud Firestore         → perfil básico
-SQLite                  → tareas, asignaturas y sesiones de enfoque
-```
-
-Esta entrega final mantiene las tareas, asignaturas y sesiones de enfoque exclusivamente en SQLite. Cloud Firestore se limita al perfil básico y no reemplaza la persistencia académica local.
+La configuración de reglas se realiza en Firebase Console; el archivo incluido no publica las reglas automáticamente. La sesión inicial o un nuevo inicio de sesión con Firebase requiere conexión, igual que antes.
 
 ## Requisitos
 
@@ -121,7 +116,7 @@ Las tablas utilizadas son:
 - `tareas`
 - `sesiones_enfoque`
 
-La base de datos mantiene `VERSION_BD = 5`. La versión 5 agrega `firebase_uid` como columna opcional en `usuarios`, conservando los datos de versiones anteriores mediante una migración controlada.
+La base de datos utiliza `VERSION_BD = 6`. La versión 5 agregó `firebase_uid` a `usuarios`; la versión 6 añade `sync_id` a `asignaturas` y la tabla técnica `asignaturas_sync_pendiente`. La migración conserva los IDs, relaciones, tareas, sesiones y usuarios existentes. La cola es solo metadato interno de sincronización; no sustituye las cuatro tablas académicas.
 
 ## Seguridad y buenas prácticas
 

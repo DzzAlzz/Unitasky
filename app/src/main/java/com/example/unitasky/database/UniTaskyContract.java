@@ -32,6 +32,7 @@ public final class UniTaskyContract {
         public static final String COLUMN_ID = "id";
         public static final String COLUMN_NOMBRE = "nombre";
         public static final String COLUMN_USUARIO_ID = "usuario_id";
+        public static final String COLUMN_SYNC_ID = "sync_id";
     }
 
     /** Constantes de la tabla de tareas. */
