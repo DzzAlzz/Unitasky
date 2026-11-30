@@ -62,7 +62,11 @@ public class MainActivity extends Activity {
                             return;
                         }
 
-                        if (usuario != null && usuario.getId() == usuarioId) {
+                        if (usuario != null && usuario.getId() == usuarioId
+                                && sessionManager.haySesionIniciada()
+                                && sessionManager.getUsuarioId() == usuarioId
+                                && firebaseAuth.getCurrentUser() != null
+                                && firebaseUid.equals(firebaseAuth.getCurrentUser().getUid())) {
                             abrirInicio();
                             return;
                         }

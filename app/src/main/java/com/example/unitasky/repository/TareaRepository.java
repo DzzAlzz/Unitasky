@@ -31,6 +31,7 @@ public class TareaRepository {
     private final DatabaseHelper databaseHelper;
     private final Context appContext;
     private final long usuarioPantallaId;
+    private final String uidPantalla;
     private final SessionManager sessionManager;
     private final ExecutorService executorService;
     private volatile boolean cerrado = false;
@@ -59,11 +60,13 @@ public class TareaRepository {
         databaseHelper = new DatabaseHelper(appContext);
         sessionManager = new SessionManager(appContext);
         usuarioPantallaId = sessionManager.getUsuarioId();
+        FirebaseUser firebase = FirebaseAuth.getInstance().getCurrentUser();
+        uidPantalla = firebase == null ? null : firebase.getUid();
         executorService = Executors.newSingleThreadExecutor();
     }
 
     private long getUsuarioId() {
-        return sessionManager.getUsuarioId();
+        return usuarioAcademicoValido();
     }
 
     /**
@@ -278,9 +281,9 @@ public class TareaRepository {
     /** Valida la cuenta de la pantalla, sin requerir una conexión de red activa. */
     private long usuarioAcademicoValido() {
         FirebaseUser firebase = FirebaseAuth.getInstance().getCurrentUser();
-        if (firebase == null || usuarioPantallaId <= 0
-                || !sessionManager.haySesionIniciada()
-                || getUsuarioId() != usuarioPantallaId) {
+        if (firebase == null || uidPantalla == null || !uidPantalla.equals(firebase.getUid())
+                || usuarioPantallaId <= 0 || !sessionManager.haySesionIniciada()
+                || sessionManager.getUsuarioId() != usuarioPantallaId) {
             return 0;
         }
         Usuario usuario = databaseHelper.obtenerUsuarioPorFirebaseUid(firebase.getUid());
@@ -419,7 +422,7 @@ public class TareaRepository {
                     resultado = operacion.call();
                 } catch (Exception e) {
                     // Se devuelve el valor seguro y se registra el fallo sin incluir datos sensibles.
-                    Log.e(TAG, "Error al ejecutar una operación SQLite", e);
+                    Log.e(TAG, "Error al ejecutar una operación SQLite: " + e.getClass().getSimpleName());
                 }
 
                 if (!cerrado && callback != null) {

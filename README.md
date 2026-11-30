@@ -50,7 +50,7 @@ Durante el semestre se pueden acumular tareas de distintas asignaturas y no siem
 
 ## Firebase Authentication, UID y Cloud Firestore
 
-El Avance 46 conserva Firebase Authentication, el vínculo entre Firebase UID y el usuario local y las sincronizaciones de los avances 44 y 45. SQLite sigue siendo la fuente principal de los datos académicos. Firestore mantiene una copia del perfil, las asignaturas, las tareas y las sesiones de enfoque guardadas de cada usuario.
+El Avance 47 conserva Firebase Authentication, el vínculo entre Firebase UID y el usuario local y las sincronizaciones de los avances 44 y 45. SQLite sigue siendo la fuente principal de los datos académicos. Firestore mantiene una copia del perfil, las asignaturas, las tareas y las sesiones de enfoque guardadas de cada usuario.
 
 ```text
 Firebase Authentication → firebase_uid
@@ -69,7 +69,7 @@ El perfil conserva `uid`, `nombre`, `correo`, `fecha_creacion` y `ultima_actuali
 - Los triggers guardan altas, ediciones, cambios de estado, desvinculaciones y eliminaciones dentro de la transacción SQLite. Cada documento tiene una sola operación local pendiente con su última revisión. Se conserva la eliminación incluso al cerrar la aplicación.
 - `AsignaturaFirestoreHelper` coordina los tres tipos de datos con un único `ScheduledExecutorService` y un lote activo por UID. `TareaFirestoreHelper` prepara las escrituras de tareas. Se procesan hasta 50 operaciones por lote: altas/ediciones de asignaturas, bajas de sesiones, cambios de tareas, altas de sesiones y al final bajas de asignaturas. Al eliminar una asignatura, sus tareas permanecen en SQLite y en la nube sin asignatura; al eliminar una tarea, sus sesiones locales se eliminan como antes y sus bajas se sincronizan antes de eliminar la tarea remota.
 - Tras una confirmación de Firestore se retira únicamente la revisión enviada, de manera que un cambio local posterior sigue pendiente. Los documentos conservan su ID al editar y reintentar. No se usa el ID numérico local como ID del documento.
-- Las operaciones de SQLite siguen utilizando el `ExecutorService` del repositorio. Los mensajes de CRUD confirman el guardado local, no la sincronización remota. La pérdida de conexión no bloquea las pantallas; Firestore reintenta sus escrituras al reconectar. Tras errores devueltos por Firebase se programa un reintento de 30 segundos mientras la misma sesión esté activa. Entrar a Inicio, Mis asignaturas o Mis tareas y efectuar un CRUD también solicita la sincronización.
+- Las operaciones de SQLite siguen utilizando el `ExecutorService` del repositorio. Los mensajes de CRUD confirman el guardado local, no la sincronización remota. La pérdida de conexión no bloquea las pantallas; Firestore reintenta sus escrituras al reconectar. Tras errores devueltos por Firebase se programa un reintento progresivo (30, 60, 120, 240, 480 y hasta 900 segundos) mientras la misma sesión esté activa. Un lote exitoso reinicia la espera. Entrar a Inicio, Mis asignaturas o Mis tareas y efectuar un CRUD también solicita la sincronización.
 - Las consultas de la cola comprueban la relación entre `usuario_id` y `firebase_uid`; las reglas limitan las operaciones a la cuenta propietaria. Los cambios académicos se realizan con la identidad local validada de la pantalla.
 - La sincronización es unidireccional (SQLite → Firestore), no una copia restaurable ni una sincronización completa entre dispositivos. Una instalación nueva no descarga datos de otra instalación. No se garantiza sincronización mientras la aplicación permanece cerrada.
 
@@ -81,11 +81,22 @@ El perfil conserva `uid`, `nombre`, `correo`, `fecha_creacion` y `ultima_actuali
 - Las sesiones no se editan desde la aplicación. La regla de actualización solo admite repetir los mismos datos para reintentos idempotentes. La baja se permite porque eliminar una tarea elimina sus sesiones; los triggers registran esa baja dentro de la misma transacción SQLite. Una confirmación antigua no retira una baja posterior.
 - Las colas siguen pendientes hasta que Firestore confirma. No se requiere una conexión activa para guardar una sesión con la identidad local y Firebase ya autenticadas. No se implementa descarga desde la nube ni recuperación en otro dispositivo.
 
+### Avance 47: seguridad y estabilidad integral
+
+- Se mantienen SQLite versión 8, los triggers y las tres colas persistentes. No se modifica el esquema, el temporizador, el sensor, las pantallas ni las dependencias.
+- Las lecturas y escrituras académicas del repositorio comprueban la cuenta de la pantalla, el UID autenticado y su asociación local. Al restaurar la sesión se comprueba también el UID; una cuenta antigua sin UID requiere comprobar su contraseña local antes de vincularla.
+- El coordinador conserva lotes de hasta 50 operaciones y el orden por dependencias. Se evita iniciar otro lote del mismo UID durante un envío o una espera programada. Las confirmaciones eliminan solo la revisión que se envió. Los reintentos se espacian progresivamente hasta 15 minutos ante fallos repetidos.
+- Se valida la cuenta antes de enviar el perfil y se comprueba su existencia contra el servidor; no se interpreta una ausencia en caché como un documento inexistente. Si la cuenta ya fue creada en Authentication y SQLite, el registro no espera indefinidamente por Firestore (límite de 8 segundos); el siguiente login vuelve a comprobar el perfil.
+- Las reglas validan el propietario, los campos y tipos del perfil y los identificadores estables de los documentos académicos. No se permite acceso público. Se mantienen los permisos de las tres subcolecciones.
+- Se conserva el hash local SHA-256 de compatibilidad de las versiones anteriores; no se considera almacenamiento robusto de contraseñas frente a extracción de SQLite. Firebase Authentication sigue siendo el requisito de inicio de sesión. No se envía el hash a la nube.
+- La sincronización es de subida desde una instalación; no promete restauración multidispositivo ni ejecución con la app cerrada. El orden de lotes no implica atomicidad de todas las entidades en el servidor.
+- Ver [auditoría de seguridad](./docs/auditoria_seguridad_avance47.md) y [validación técnica](./docs/validacion_avance47.md).
+
 ### Configuración y prueba en Firebase
 
 1. Reutilizar el proyecto `unitasky-4f9986dd`, `app/google-services.json`, Firebase Authentication y la base `(default)`. No crear otro proyecto ni otra cuenta.
-2. Abrir [Firestore de UniTasky](https://console.firebase.google.com/project/unitasky-4f9986dd/firestore). En **Reglas**, reemplazar las reglas completas con [firestore_rules_avance46.txt](./docs/firebase/firestore_rules_avance46.txt) y publicar. Las reglas incluyen el perfil y las tres subcolecciones. No es necesario publicar primero las de los avances 44 o 45.
-3. Instalar el Avance 46 sobre el Avance 45 (o 44/43) en el mismo emulador y con la misma firma. No desinstalar ni borrar datos. La migración SQLite es automática. Si Android informa una firma incompatible, no desinstalar sin respaldar los datos.
+2. Abrir [Firestore de UniTasky](https://console.firebase.google.com/project/unitasky-4f9986dd/firestore). En **Reglas**, reemplazar las reglas completas con [firestore_rules_avance47.txt](./docs/firebase/firestore_rules_avance47.txt) y publicar. Las reglas incluyen el perfil y las tres subcolecciones. No es necesario publicar primero las de los avances 44, 45 o 46.
+3. Instalar el Avance 47 sobre el Avance 46 (o 45/44/43) en el mismo emulador y con la misma firma. No desinstalar ni borrar datos. La migración SQLite es automática. Si Android informa una firma incompatible, no desinstalar sin respaldar los datos.
 4. Abrir UniTasky con la sesión existente o iniciar sesión con la misma cuenta. Entrar en Inicio o Mis tareas con conexión a Internet.
 5. Abrir Firebase → Firestore → Datos → `usuarios/{uid}`. Deben aparecer automáticamente las subcolecciones `asignaturas`, `tareas` y `sesiones_enfoque` cuando se confirmen las escrituras de los registros existentes. No crearlas manualmente.
 6. Crear, editar, completar y eliminar una tarea de prueba; verificar los cambios en el mismo documento. Probar también la eliminación de una asignatura de prueba con tareas asociadas, y la reconexión después de editar o eliminar una tarea sin Internet. Consultar [validación del Avance 45](./docs/firebase/validacion_avance45.md).

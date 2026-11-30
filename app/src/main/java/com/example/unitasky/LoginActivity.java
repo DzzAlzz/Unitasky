@@ -65,9 +65,11 @@ public class LoginActivity extends Activity {
 
         btnIniciarSesion.setOnClickListener(v -> validarLogin());
 
-        txtIrRegistro.setOnClickListener(v ->
-                startActivity(new Intent(LoginActivity.this, RegistroActivity.class))
-        );
+        txtIrRegistro.setOnClickListener(v -> {
+            if (!autenticando && btnIniciarSesion.isEnabled()) {
+                startActivity(new Intent(LoginActivity.this, RegistroActivity.class));
+            }
+        });
 
         txtOlvidePassword.setOnClickListener(v ->
                 Toast.makeText(LoginActivity.this,
@@ -100,13 +102,17 @@ public class LoginActivity extends Activity {
         btnIniciarSesion.setEnabled(false);
         long usuarioId = sessionManager.getUsuarioId();
 
-        tareaRepository.obtenerUsuarioPorIdAsync(usuarioId, usuario ->
+        String uid = firebaseAuth.getCurrentUser().getUid();
+        tareaRepository.obtenerUsuarioPorFirebaseUidAsync(uid, usuario ->
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
                         return;
                     }
 
-                    if (usuario != null) {
+                    if (usuario != null && usuario.getId() == usuarioId
+                            && sessionManager.haySesionIniciada()
+                            && sessionManager.getUsuarioId() == usuarioId
+                            && esCuentaActual(uid)) {
                         abrirInicio();
                         return;
                     }
@@ -178,7 +184,7 @@ public class LoginActivity extends Activity {
                             ? correo
                             : correoFirebase.trim();
 
-                    buscarUsuarioLocalPorUid(usuarioFirebase.getUid(), correoParaVincular);
+                    buscarUsuarioLocalPorUid(usuarioFirebase.getUid(), correoParaVincular, password);
                 });
     }
 
@@ -187,40 +193,45 @@ public class LoginActivity extends Activity {
      * Si todavía no existe asociación, se usa el correo una sola vez como fallback
      * para compatibilizar cuentas creadas en los Avances 38 y 39.
      */
-    private void buscarUsuarioLocalPorUid(String firebaseUid, String correo) {
+    private void buscarUsuarioLocalPorUid(String firebaseUid, String correo, String password) {
         tareaRepository.obtenerUsuarioPorFirebaseUidAsync(firebaseUid, usuario ->
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
-                        firebaseAuth.signOut();
+                        if (esCuentaActual(firebaseUid)) firebaseAuth.signOut();
                         return;
                     }
 
                     if (usuario != null) {
-                        iniciarSesionLocal(usuario);
+                        iniciarSesionLocal(usuario, firebaseUid);
                         return;
                     }
 
-                    buscarUsuarioLocalPorCorreoParaVincular(firebaseUid, correo);
+                    buscarUsuarioLocalPorCorreoParaVincular(firebaseUid, correo, password);
                 })
         );
     }
 
-    private void buscarUsuarioLocalPorCorreoParaVincular(String firebaseUid, String correo) {
-        tareaRepository.obtenerUsuarioPorCorreoAsync(correo, usuario ->
+    private void buscarUsuarioLocalPorCorreoParaVincular(String firebaseUid, String correo, String password) {
+        // El correo Firebase no verificado no acredita la propiedad de una cuenta local antigua.
+        tareaRepository.validarUsuarioAsync(correo, password, usuario ->
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
-                        firebaseAuth.signOut();
+                        if (esCuentaActual(firebaseUid)) firebaseAuth.signOut();
                         return;
                     }
 
                     if (usuario == null) {
-                        firebaseAuth.signOut();
+                        if (esCuentaActual(firebaseUid)) firebaseAuth.signOut();
                         finalizarAutenticacion();
                         edtCorreo.setError(getString(R.string.error_usuario_local_no_encontrado));
                         edtCorreo.requestFocus();
                         return;
                     }
 
+                    if (!esCuentaActual(firebaseUid)) {
+                        finalizarAutenticacion();
+                        return;
+                    }
                     vincularFirebaseUid(usuario, firebaseUid);
                 })
         );
@@ -230,27 +241,30 @@ public class LoginActivity extends Activity {
         tareaRepository.actualizarFirebaseUidAsync(usuario.getId(), firebaseUid, actualizado ->
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
-                        firebaseAuth.signOut();
+                        if (esCuentaActual(firebaseUid)) firebaseAuth.signOut();
                         return;
                     }
 
                     if (!Boolean.TRUE.equals(actualizado)) {
-                        firebaseAuth.signOut();
+                        if (esCuentaActual(firebaseUid)) firebaseAuth.signOut();
                         finalizarAutenticacion();
                         Toast.makeText(this, R.string.toast_error_vincular_firebase, Toast.LENGTH_SHORT).show();
                         return;
                     }
 
-                    iniciarSesionLocal(usuario);
+                    iniciarSesionLocal(usuario, firebaseUid);
                 })
         );
     }
 
-    private void iniciarSesionLocal(Usuario usuario) {
+    private boolean esCuentaActual(String uid) {
+        FirebaseUser actual = firebaseAuth.getCurrentUser();
+        return actual != null && uid != null && uid.equals(actual.getUid());
+    }
+
+    private void iniciarSesionLocal(Usuario usuario, String uidEsperado) {
         FirebaseUser usuarioFirebase = firebaseAuth.getCurrentUser();
-        if (usuarioFirebase == null || usuarioFirebase.getUid() == null
-                || usuarioFirebase.getUid().trim().isEmpty()) {
-            firebaseAuth.signOut();
+        if (usuarioFirebase == null || !esCuentaActual(uidEsperado)) {
             finalizarAutenticacion();
             Toast.makeText(this, R.string.toast_error_login_firebase, Toast.LENGTH_SHORT).show();
             return;

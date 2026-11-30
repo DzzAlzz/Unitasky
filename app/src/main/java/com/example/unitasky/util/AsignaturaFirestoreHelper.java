@@ -40,6 +40,7 @@ public final class AsignaturaFirestoreHelper {
     // Solo se acceden desde el executor: un lote activo por UID y un reintento por UID.
     private final Set<String> enCurso = new HashSet<>();
     private final Set<String> reintentoProgramado = new HashSet<>();
+    private final Map<String, Integer> fallos = new HashMap<>();
 
     private AsignaturaFirestoreHelper(Context context) {
         Context appContext = context.getApplicationContext();
@@ -72,7 +73,7 @@ public final class AsignaturaFirestoreHelper {
     private void sincronizarSesionActual() {
         String uid = uidActual();
         long usuarioId = sessionManager.getUsuarioId();
-        if (!mismaSesion(uid, usuarioId) || enCurso.contains(uid)) {
+        if (!mismaSesion(uid, usuarioId) || enCurso.contains(uid) || reintentoProgramado.contains(uid)) {
             return;
         }
 
@@ -80,6 +81,8 @@ public final class AsignaturaFirestoreHelper {
             // Selección consistente por fases: altas de asignaturas, bajas de sesiones,
             // cambios de tareas, altas de sesiones y finalmente bajas de asignaturas.
             // Los registros dependientes se eliminan antes que sus padres.
+            com.example.unitasky.model.Usuario propietario = databaseHelper.obtenerUsuarioPorFirebaseUid(uid);
+            if (propietario == null || propietario.getId() != usuarioId || !mismaSesion(uid, usuarioId)) return;
             SQLiteDatabase db = databaseHelper.getWritableDatabase();
             List<Pendiente> asignaturas;
             List<TareaSyncStore.Pendiente> tareas = Collections.emptyList();
@@ -101,7 +104,11 @@ public final class AsignaturaFirestoreHelper {
                 }
                 db.setTransactionSuccessful();
             } finally { db.endTransaction(); }
-            if ((asignaturas.isEmpty() && tareas.isEmpty() && sesiones.isEmpty()) || !mismaSesion(uid, usuarioId)) return;
+            if (!mismaSesion(uid, usuarioId)) return;
+            if (asignaturas.isEmpty() && tareas.isEmpty() && sesiones.isEmpty()) {
+                fallos.remove(uid);
+                return;
+            }
             final List<Pendiente> lote = asignaturas;
             final List<TareaSyncStore.Pendiente> loteTareas = tareas;
             final List<SesionEnfoqueSyncStore.Pendiente> loteSesiones = sesiones;
@@ -137,10 +144,9 @@ public final class AsignaturaFirestoreHelper {
                         if (!lote.isEmpty()) AsignaturaSyncStore.confirmar(databaseHelper.getWritableDatabase(), lote);
                         if (!loteTareas.isEmpty()) TareaSyncStore.confirmar(databaseHelper.getWritableDatabase(), loteTareas);
                         if (!loteSesiones.isEmpty()) SesionEnfoqueSyncStore.confirmar(databaseHelper.getWritableDatabase(), loteSesiones);
+                        fallos.remove(uid);
                         // Si hubo cambios durante la subida, sus revisiones siguen en la cola.
-                        if (mismaSesion(uid, usuarioId)) {
-                            sincronizarSesionActual();
-                        }
+                        sincronizarSesionActual();
                     } catch (RuntimeException e) {
                         Log.w(TAG, "No se pudo confirmar la cola local; se reintentará.");
                         programarReintento(uid, usuarioId);
@@ -161,11 +167,14 @@ public final class AsignaturaFirestoreHelper {
         if (!mismaSesion(uid, usuarioId) || !reintentoProgramado.add(uid)) {
             return;
         }
+        int intentos = Math.min(6, fallos.getOrDefault(uid, 0) + 1);
+        fallos.put(uid, intentos);
+        long espera = Math.min(900L, 30L << (intentos - 1));
         executor.schedule(() -> {
             reintentoProgramado.remove(uid);
             if (mismaSesion(uid, usuarioId)) {
                 sincronizarSesionActual();
             }
-        }, 30, TimeUnit.SECONDS);
+        }, espera, TimeUnit.SECONDS);
     }
 }

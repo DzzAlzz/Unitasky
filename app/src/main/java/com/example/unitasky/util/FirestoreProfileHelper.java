@@ -1,5 +1,8 @@
 package com.example.unitasky.util;
 
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.Source;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -28,7 +31,7 @@ public class FirestoreProfileHelper {
      * Crea o reemplaza el perfil básico del usuario usando el UID como ID del documento.
      */
     public void crearPerfil(String uid, String nombre, String correo, PerfilCallback callback) {
-        if (!datosValidos(uid, nombre, correo)) {
+        if (!datosValidos(uid, nombre, correo) || !esCuentaActual(uid)) {
             notificar(callback, false, false);
             return;
         }
@@ -48,7 +51,7 @@ public class FirestoreProfileHelper {
      * disponibles; si Firestore no responde, informa el fallo sin modificar SQLite.
      */
     public void asegurarPerfil(String uid, String nombre, String correo, PerfilCallback callback) {
-        if (!datosValidos(uid, nombre, correo)) {
+        if (!datosValidos(uid, nombre, correo) || !esCuentaActual(uid)) {
             notificar(callback, false, false);
             return;
         }
@@ -57,9 +60,11 @@ public class FirestoreProfileHelper {
                 .collection(COLECCION_USUARIOS)
                 .document(uid);
 
-        referencia.get()
+        referencia.get(Source.SERVER)
                 .addOnSuccessListener(documento -> {
-                    if (documento.exists()) {
+                    if (!esCuentaActual(uid)) {
+                        notificar(callback, false, false);
+                    } else if (documento.exists()) {
                         notificar(callback, true, false);
                     } else {
                         crearPerfil(uid, nombre, correo, callback);
@@ -76,6 +81,11 @@ public class FirestoreProfileHelper {
         perfil.put("fecha_creacion", FieldValue.serverTimestamp());
         perfil.put("ultima_actualizacion", FieldValue.serverTimestamp());
         return perfil;
+    }
+
+    private boolean esCuentaActual(String uid) {
+        FirebaseUser actual = FirebaseAuth.getInstance().getCurrentUser();
+        return actual != null && uid.equals(actual.getUid());
     }
 
     private boolean datosValidos(String uid, String nombre, String correo) {
