@@ -23,7 +23,7 @@ import java.util.UUID;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "unitasky.db";
-    private static final int VERSION_BD = 7;
+    private static final int VERSION_BD = 8;
 
     // Los nombres de tablas y columnas provienen de la Contract Class.
     private static final String TABLA_USUARIOS = UniTaskyContract.UsuarioEntry.TABLE_NAME;
@@ -90,6 +90,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         crearTablaSesionesEnfoque(db);
         AsignaturaSyncStore.preparar(db);
         TareaSyncStore.preparar(db);
+        SesionEnfoqueSyncStore.preparar(db);
 
         // En una instalación nueva todavía no hay datos antiguos que migrar.
         // El ID se obtiene aquí para garantizar que el usuario inicial exista desde el comienzo.
@@ -223,6 +224,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         if (oldVersion < 7) {
             TareaSyncStore.preparar(db);
+        }
+        if (oldVersion < 8) {
+            SesionEnfoqueSyncStore.preparar(db);
         }
     }
 
@@ -1056,19 +1060,35 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      * @param tareaId identificador de la tarea.
      * @param fecha fecha y hora registrada para la sesión.
      * @param duracionSegundos duración de la sesión en segundos.
+     * @param usuarioId propietario local de la tarea.
      * @return ID de la sesión creada o -1 si los datos no son válidos.
      */
-    public long insertarSesionEnfoque(long tareaId, String fecha, int duracionSegundos) {
-        if (tareaId <= 0 || fecha == null || fecha.trim().isEmpty() || duracionSegundos <= 0) {
+    public long insertarSesionEnfoque(long tareaId, String fecha, int duracionSegundos, long usuarioId) {
+        if (tareaId <= 0 || usuarioId <= 0 || fecha == null || fecha.trim().isEmpty() || duracionSegundos <= 0) {
             return -1;
         }
 
         SQLiteDatabase db = getWritableDatabase();
-        ContentValues valores = new ContentValues();
-        valores.put(COL_SESION_TAREA_ID, tareaId);
-        valores.put(COL_SESION_FECHA, fecha.trim());
-        valores.put(COL_SESION_DURACION_SEGUNDOS, duracionSegundos);
-        return db.insert(TABLA_SESIONES_ENFOQUE, null, valores);
+        db.beginTransaction();
+        try {
+            // Comprueba la propiedad dentro de la transacción: la tarea no puede
+            // desaparecer entre la validación y el registro de la sesión.
+            try (Cursor cursor = db.rawQuery("SELECT sync_id FROM tareas WHERE id=? AND usuario_id=?",
+                    new String[]{String.valueOf(tareaId), String.valueOf(usuarioId)})) {
+                if (!cursor.moveToFirst() || cursor.isNull(0)) return -1;
+            }
+            ContentValues valores = new ContentValues();
+            valores.put(COL_SESION_TAREA_ID, tareaId);
+            valores.put(COL_SESION_FECHA, fecha.trim());
+            valores.put(COL_SESION_DURACION_SEGUNDOS, duracionSegundos);
+            valores.put(UniTaskyContract.SesionEnfoqueEntry.COLUMN_SYNC_ID,
+                    UUID.randomUUID().toString().replace("-", ""));
+            long id = db.insert(TABLA_SESIONES_ENFOQUE, null, valores);
+            if (id != -1) db.setTransactionSuccessful();
+            return id;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     /**

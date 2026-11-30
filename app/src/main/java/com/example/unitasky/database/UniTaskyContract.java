@@ -61,5 +61,6 @@ public final class UniTaskyContract {
         public static final String COLUMN_TAREA_ID = "tarea_id";
         public static final String COLUMN_FECHA = "fecha";
         public static final String COLUMN_DURACION_SEGUNDOS = "duracion_segundos";
+        public static final String COLUMN_SYNC_ID = "sync_id";
     }
 }

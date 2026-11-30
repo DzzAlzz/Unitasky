@@ -8,6 +8,7 @@ import com.example.unitasky.database.AsignaturaSyncStore;
 import com.example.unitasky.database.AsignaturaSyncStore.Pendiente;
 import com.example.unitasky.database.DatabaseHelper;
 import com.example.unitasky.database.TareaSyncStore;
+import com.example.unitasky.database.SesionEnfoqueSyncStore;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.CollectionReference;
@@ -76,24 +77,34 @@ public final class AsignaturaFirestoreHelper {
         }
 
         try {
-            // Selección consistente: primero crear/editar asignaturas, luego tareas y
-            // finalmente eliminar asignaturas. Así no se borra un padre con tareas aún vinculadas.
+            // Selección consistente por fases: altas de asignaturas, bajas de sesiones,
+            // cambios de tareas, altas de sesiones y finalmente bajas de asignaturas.
+            // Los registros dependientes se eliminan antes que sus padres.
             SQLiteDatabase db = databaseHelper.getWritableDatabase();
             List<Pendiente> asignaturas;
-            List<TareaSyncStore.Pendiente> tareas;
+            List<TareaSyncStore.Pendiente> tareas = Collections.emptyList();
+            List<SesionEnfoqueSyncStore.Pendiente> sesiones = Collections.emptyList();
             db.beginTransaction();
             try {
                 asignaturas = AsignaturaSyncStore.obtenerPendientes(db, usuarioId, uid, false);
-                tareas = asignaturas.isEmpty() ? TareaSyncStore.obtenerPendientes(db, usuarioId, uid)
-                        : Collections.emptyList();
-                if (asignaturas.isEmpty() && tareas.isEmpty()) {
-                    asignaturas = AsignaturaSyncStore.obtenerPendientes(db, usuarioId, uid, true);
+                if (asignaturas.isEmpty()) {
+                    sesiones = SesionEnfoqueSyncStore.obtenerPendientes(db, usuarioId, uid, true);
+                    if (sesiones.isEmpty()) {
+                        tareas = TareaSyncStore.obtenerPendientes(db, usuarioId, uid);
+                        if (tareas.isEmpty()) {
+                            sesiones = SesionEnfoqueSyncStore.obtenerPendientes(db, usuarioId, uid, false);
+                            if (sesiones.isEmpty()) {
+                                asignaturas = AsignaturaSyncStore.obtenerPendientes(db, usuarioId, uid, true);
+                            }
+                        }
+                    }
                 }
                 db.setTransactionSuccessful();
             } finally { db.endTransaction(); }
-            if ((asignaturas.isEmpty() && tareas.isEmpty()) || !mismaSesion(uid, usuarioId)) return;
+            if ((asignaturas.isEmpty() && tareas.isEmpty() && sesiones.isEmpty()) || !mismaSesion(uid, usuarioId)) return;
             final List<Pendiente> lote = asignaturas;
             final List<TareaSyncStore.Pendiente> loteTareas = tareas;
+            final List<SesionEnfoqueSyncStore.Pendiente> loteSesiones = sesiones;
             FirebaseFirestore firestore = FirebaseFirestore.getInstance();
             DocumentReference perfil = firestore.collection("usuarios").document(uid);
             CollectionReference coleccion = perfil.collection("asignaturas");
@@ -111,6 +122,7 @@ public final class AsignaturaFirestoreHelper {
                 }
             }
             TareaFirestoreHelper.agregarAlLote(batch, perfil.collection("tareas"), loteTareas);
+            SesionEnfoqueFirestoreHelper.agregarAlLote(batch, perfil.collection("sesiones_enfoque"), loteSesiones);
 
             if (!mismaSesion(uid, usuarioId)) {
                 return;
@@ -124,6 +136,7 @@ public final class AsignaturaFirestoreHelper {
                     try {
                         if (!lote.isEmpty()) AsignaturaSyncStore.confirmar(databaseHelper.getWritableDatabase(), lote);
                         if (!loteTareas.isEmpty()) TareaSyncStore.confirmar(databaseHelper.getWritableDatabase(), loteTareas);
+                        if (!loteSesiones.isEmpty()) SesionEnfoqueSyncStore.confirmar(databaseHelper.getWritableDatabase(), loteSesiones);
                         // Si hubo cambios durante la subida, sus revisiones siguen en la cola.
                         if (mismaSesion(uid, usuarioId)) {
                             sincronizarSesionActual();

@@ -88,6 +88,7 @@ public class HistorialEnfoqueActivity extends Activity {
     }
 
     private void cargarSesiones() {
+        tareaRepository.sincronizarDatosAcademicos();
         tareaRepository.obtenerTiempoTotalEnfoqueAsync(tareaId, totalSegundos ->
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {

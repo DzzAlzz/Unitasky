@@ -207,17 +207,13 @@ public class TareaRepository {
             return false;
         }
 
-        // La tarea debe pertenecer al usuario de la sesión actual.
-        Tarea tarea = databaseHelper.obtenerTareaPorId(tareaId, getUsuarioId());
-        if (tarea == null) {
-            return false;
-        }
-
-        return databaseHelper.insertarSesionEnfoque(
-                tareaId,
-                fecha,
-                duracionSegundos
-        ) != -1;
+        // Se valida el UID y el usuario de esta pantalla, incluso sin Internet.
+        long usuarioId = usuarioAcademicoValido();
+        if (usuarioId <= 0) return false;
+        boolean guardada = databaseHelper.insertarSesionEnfoque(
+                tareaId, fecha, duracionSegundos, usuarioId) != -1;
+        if (guardada) sincronizarDatosAcademicos();
+        return guardada;
     }
 
     public List<SesionEnfoque> obtenerSesionesEnfoque(long tareaId) {
