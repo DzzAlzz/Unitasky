@@ -1,0 +1,86 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /usuarios/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      function perfilValido() {
+        let d = request.resource.data;
+        let campos = ['uid', 'nombre', 'correo', 'fecha_creacion', 'ultima_actualizacion'];
+        return d.keys().hasAll(campos) && d.keys().hasOnly(campos)
+            && d.uid == uid
+            && d.nombre is string && d.nombre.size() > 0
+            && d.correo is string && d.correo.size() > 0
+            && d.fecha_creacion is timestamp && d.ultima_actualizacion is timestamp;
+      }
+      allow create, update: if request.auth != null
+                            && request.auth.uid == uid && perfilValido();
+
+      allow delete: if false;
+
+      match /asignaturas/{asignaturaId} {
+        function esPropietario() {
+          return request.auth != null && request.auth.uid == uid;
+        }
+
+        function datosValidos() {
+          return asignaturaId.matches('^[0-9a-f]{32}$')
+              && request.resource.data.keys().hasAll(['id', 'nombre', 'usuario_id'])
+              && request.resource.data.keys().hasOnly(['id', 'nombre', 'usuario_id'])
+              && request.resource.data.id is int && request.resource.data.id > 0
+              && request.resource.data.nombre is string && request.resource.data.nombre.size() > 0
+              && request.resource.data.usuario_id is int && request.resource.data.usuario_id > 0;
+        }
+
+        allow read, delete: if esPropietario();
+        allow create, update: if esPropietario() && datosValidos();
+      }
+      match /tareas/{tareaId} {
+        function esPropietario() {
+          return request.auth != null && request.auth.uid == uid;
+        }
+        function datosValidos() {
+          let d = request.resource.data;
+          let campos = ['id', 'usuario_id', 'titulo', 'descripcion', 'tipo', 'fecha', 'prioridad', 'estado', 'asignatura_id', 'asignatura_sync_id'];
+          return tareaId.matches('^[0-9a-f]{32}$')
+            && d.keys().hasOnly(campos) && d.keys().hasAll(campos)
+            && d.id is int && d.id > 0
+            && d.usuario_id is int && d.usuario_id > 0
+            && d.titulo is string && d.titulo.size() > 0
+            && (d.descripcion == null || d.descripcion is string)
+            && d.tipo is string && d.fecha is string
+            && d.prioridad is string && d.estado is string
+            && ((d.asignatura_id == null && d.asignatura_sync_id == null)
+                || (d.asignatura_id is int && d.asignatura_id > 0
+                    && d.asignatura_sync_id is string
+                    && d.asignatura_sync_id.matches('^[0-9a-f]{32}$')));
+        }
+        allow read, delete: if esPropietario();
+        allow create, update: if esPropietario() && datosValidos();
+      }
+      match /sesiones_enfoque/{sesionId} {
+        function esPropietario() {
+          return request.auth != null && request.auth.uid == uid;
+        }
+        function datosValidos() {
+          let d = request.resource.data;
+          let campos = ['id', 'tarea_id', 'tarea_sync_id', 'usuario_id', 'fecha', 'duracion_segundos'];
+          return sesionId.matches('^[0-9a-f]{32}$')
+            && d.keys().hasOnly(campos) && d.keys().hasAll(campos)
+            && d.id is int && d.id > 0
+            && d.tarea_id is int && d.tarea_id > 0
+            && d.tarea_sync_id is string && d.tarea_sync_id.matches('^[0-9a-f]{32}$')
+            && d.usuario_id is int && d.usuario_id > 0
+            && d.fecha is string && d.fecha.size() > 0
+            && d.duracion_segundos is int && d.duracion_segundos > 0;
+        }
+        allow read, delete: if esPropietario();
+        allow create: if esPropietario() && datosValidos();
+        // No hay edición del historial: solo se permite repetir el mismo documento.
+        allow update: if esPropietario() && datosValidos()
+                      && request.resource.data == resource.data;
+      }
+    }
+  }
+}

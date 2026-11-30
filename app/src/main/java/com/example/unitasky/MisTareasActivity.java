@@ -182,6 +182,7 @@ public class MisTareasActivity extends Activity {
         if (recyclerTareas != null && tareaRepository != null) {
             cargarFiltroAsignaturas();
             mostrarTareas();
+            tareaRepository.sincronizarDatosAcademicos();
         }
     }
 

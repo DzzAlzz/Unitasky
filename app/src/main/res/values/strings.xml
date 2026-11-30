@@ -175,14 +175,14 @@
     <string name="formato_asignatura">Asignatura: %1$s</string>
     <string name="error_nombre_asignatura">Ingresa el nombre de la asignatura</string>
     <string name="error_asignatura_duplicada">La asignatura ya existe</string>
-    <string name="toast_asignatura_agregada">Asignatura agregada correctamente</string>
+    <string name="toast_asignatura_agregada">Asignatura guardada localmente</string>
     <string name="toast_error_guardar_asignatura">No se pudo guardar la asignatura</string>
     <string name="editar_asignatura">Editar asignatura</string>
     <string name="editar_asignatura_subtitulo">Modifica el nombre de la asignatura seleccionada</string>
     <string name="eliminar_asignatura">Eliminar asignatura</string>
     <string name="confirmar_eliminar_asignatura">¿Estás seguro de que deseas eliminar esta asignatura?</string>
-    <string name="toast_asignatura_actualizada">Asignatura actualizada correctamente</string>
-    <string name="toast_asignatura_eliminada">Asignatura eliminada correctamente</string>
+    <string name="toast_asignatura_actualizada">Asignatura actualizada localmente</string>
+    <string name="toast_asignatura_eliminada">Asignatura eliminada localmente</string>
     <string name="toast_error_editar_asignatura">No se pudo actualizar la asignatura</string>
     <string name="toast_error_eliminar_asignatura">No se pudo eliminar la asignatura</string>
     <string name="toast_asignatura_no_encontrada">No se encontró la asignatura seleccionada</string>

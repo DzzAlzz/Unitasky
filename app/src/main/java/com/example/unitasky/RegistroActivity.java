@@ -12,6 +12,8 @@ import com.google.firebase.auth.FirebaseUser;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Patterns;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -181,23 +183,32 @@ public class RegistroActivity extends Activity {
      * elimina una cuenta válida de Authentication ni el usuario ya guardado en SQLite.
      */
     private void crearPerfilFirestore(String nombre, String correo, String firebaseUid) {
+        Handler handler = new Handler(Looper.getMainLooper());
+        // Firestore puede mantener la escritura pendiente sin Internet; el registro local ya existe.
+        Runnable limite = () -> finalizarPerfilRegistro(firebaseUid, false);
+        handler.postDelayed(limite, 8000);
         firestoreProfileHelper.crearPerfil(firebaseUid, nombre, correo, (exitoso, creado) ->
                 runOnUiThread(() -> {
-                    firebaseAuth.signOut();
-                    registrando = false;
-                    btnCrearCuenta.setEnabled(true);
-
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
-
-                    int mensaje = exitoso
-                            ? R.string.toast_usuario_registrado_firestore
-                            : R.string.toast_usuario_registrado_firestore_pendiente;
-                    Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show();
-                    finish();
+                    handler.removeCallbacks(limite);
+                    finalizarPerfilRegistro(firebaseUid, exitoso);
                 })
         );
+    }
+
+    private void finalizarPerfilRegistro(String uid, boolean exitoso) {
+        if (!registrando) return; // Ignora la respuesta tardía si ya venció el plazo.
+        registrando = false;
+        FirebaseUser actual = firebaseAuth.getCurrentUser();
+        if (actual != null && uid.equals(actual.getUid())
+                && !new com.example.unitasky.util.SessionManager(this).haySesionIniciada()) {
+            firebaseAuth.signOut();
+        }
+        if (isFinishing() || isDestroyed()) return;
+        btnCrearCuenta.setEnabled(true);
+        int mensaje = exitoso ? R.string.toast_usuario_registrado_firestore
+                : R.string.toast_usuario_registrado_firestore_pendiente;
+        Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show();
+        finish();
     }
 
     /**

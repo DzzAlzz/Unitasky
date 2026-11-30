@@ -49,6 +49,7 @@ public class MisAsignaturasActivity extends Activity {
         super.onResume();
         if (contenedorAsignaturas != null && tareaRepository != null) {
             mostrarAsignaturas();
+            tareaRepository.sincronizarDatosAcademicos();
         }
     }
 
